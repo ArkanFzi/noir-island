@@ -97,6 +97,15 @@ const F1_H = 26;
 const INTRO_MS = 1500;
 const INTRO_GAP_MS = 8000;
 
+// Mobil transisi kartu. 140x50 cukup besar untuk terbaca sebagai mobil, dan
+// bodi yang digambar shader mengisi ~70% kotak itu; masih di bawah tinggi kartu
+// 76 px supaya tidak menyentuh tepi atas-bawah.
+const DRIVE_W = 140;
+const DRIVE_H = 50;
+// Durasi wipe. 420 ms: gerakannya terbaca, tapi user belum sempat menunggu.
+// Lebih pendek dari ini mobil hanya terlihat sebagai kilatan merah.
+const WIPE_MS = 420;
+
 // Slot ban 3D di kartu telemetri. 40 px adalah batasnya: lebih besar dari itu
 // barisnya memakan ruang teks CPU/RAM yang sudah sempit.
 const TYRE_PX = 40;
@@ -231,6 +240,21 @@ const LEVEL_W = {
   peek: PEEK_W,
 };
 
+// Urutan dock = urutan scroll. Dipakai bersama oleh footer dan _stepNavMode,
+// supaya dua daftar yang bisa berbeda tidak pernah ada.
+const NAV_ITEMS = [
+  { id: 'media', icon: 'audio-x-generic-symbolic' },
+  { id: 'telemetry', icon: 'utilities-system-monitor-symbolic' },
+  { id: 'timer', icon: 'preferences-system-time-symbolic' },
+  { id: 'radar', icon: 'find-location-symbolic' },
+  { id: 'drop', icon: 'folder-download-symbolic' },
+  { id: 'clip', icon: 'edit-copy-symbolic' },
+  { id: 'cmd', icon: 'utilities-terminal-symbolic' },
+  { id: 'radio', icon: 'audio-input-microphone-symbolic' },
+  { id: 'ignition', icon: 'security-high-symbolic' },
+  { id: 'weather', icon: 'weather-clear-symbolic' },
+];
+
 function monoMs() {
   return GLib.get_monotonic_time() / 1000;
 }
@@ -258,6 +282,15 @@ export class Island {
     this._introAt = 0;
     this._introUntil = 0;
     this._introTimer = 0;
+    this._car = null;
+    this._carLayer = null;
+    this._carPending = false;
+    this._trans = null;
+    this._wipeTimer = 0;
+    this._navDir = 0;
+    this._lastCardContent = null;
+    this._lastCardRow = null;
+    this._dockMode = null;
     this._fxPending = false;
     this._fxProbe = false;
     this._fxPulseUntil = 0;
@@ -481,6 +514,10 @@ export class Island {
       return GLib.SOURCE_CONTINUE;
     });
     this._buildF1();
+    // Mobil transisi dipanaskan sekarang juga. Kalau baru dibangun saat wipe
+    // pertama, import-nya asinkron dan transisi pill->kartu pertama berjalan
+    // tanpa mobil — rig sempat merekam kartu kosong tanpa mobil sama sekali.
+    this._buildDrive();
     this._render();
     log('noir-island: aktif');
   }
@@ -648,10 +685,13 @@ export class Island {
       this._tyreSlot.visible = this._opt.fxMode !== 'off';
     // Intro mobil hanya untuk mode full: di subtle jamnya tidak pernah
     // diganggu, karena subtle memang hanya untuk objek di dalam kartu.
-    if (this._opt.fxMode === 'full')
+    if (this._opt.fxMode === 'full') {
       this._buildF1();
-    else
+    } else {
       this._endIntro();
+    }
+    if (this._opt.fxMode !== 'off')
+      this._buildDrive();
     // Hold yang baru saja dipangkas boleh menjatuhkan kartu lebih awal; itu
     // pekerjaan _tick(), yang sudah berlari setiap 500 dtk.
     this._render();
@@ -760,10 +800,28 @@ export class Island {
     pill.add_child(this._pillBadge);
     island.add_child(this._pillRow);
 
+    // Semua kartu hidup di dalam satu BinLayout. Sebelumnya mereka anak
+    // langsung BoxLayout vertikal, jadi menampilkan dua kartu sekaligus (yang
+    // dibutuhkan transisi wipe) akan menumpuknya ke bawah dan terpotong.
+    this._cardBox = new St.Widget({
+      layout_manager: new Clutter.BinLayout(),
+      x_expand: true,
+      y_expand: true,
+      visible: false,
+    });
+    island.add_child(this._cardBox);
+
+    // Dock navigasi diangkat jadi satu footer bersama: dia TIDAK ikut ter-wipe,
+    // jadi posisinya diam sementara isi kartu berganti di belakangnya. Dulu
+    // tiap kartu membawa salinan dock sendiri, dan semuanya ikut berkedip.
+    this._dock = this._buildDock();
+    island.add_child(this._dock);
+
     // Media: 3-Tier Cockpit Layout (Header & Controls, Full-Width Lyrics, Navigation Dock)
     this._mediaRow = new St.BoxLayout({
       style_class: 'noir-island-pad noir-island-media-card',
       vertical: true,
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -929,19 +987,9 @@ export class Island {
     }
     this._lyricRow.add_child(this._lyricEq);
 
-    // Tier 3: Centered Dock Navigation
-    const navRow = new St.BoxLayout({
-      style_class: 'noir-island-media-dock',
-      x_expand: true,
-      x_align: Clutter.ActorAlign.CENTER,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    navRow.add_child(this._navBox('media'));
-
     this._mediaRow.add_child(topRow);
     this._mediaRow.add_child(this._lyricRow);
-    this._mediaRow.add_child(navRow);
-    island.add_child(this._mediaRow);
+    this._cardBox.add_child(this._mediaRow);
 
     this._progress = new St.Widget({
       style_class: 'noir-island-prog',
@@ -983,6 +1031,7 @@ export class Island {
     // menyentuh tepi card; gantinya tile dan tombol membawa margin sendiri.
     this._notifRow = new St.BoxLayout({
       style_class: 'noir-island-row',
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -1032,11 +1081,12 @@ export class Island {
     this._notifRow.add_child(this._iconBin);
     this._notifRow.add_child(ncol);
     this._notifRow.add_child(btns);
-    island.add_child(this._notifRow);
+    this._cardBox.add_child(this._notifRow);
 
     // Weather Card (Maranello GT): icon tile, city + cond, temp + range, hairline, 4 hourly slots
     this._weatherRow = new St.BoxLayout({
       style_class: 'noir-island-pad noir-island-row',
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -1127,13 +1177,13 @@ export class Island {
     this._weatherRow.add_child(this._weatherCollapse);
     this._weatherRow.add_child(this._hairline());
     this._weatherRow.add_child(this._wHourlyBox);
-    this._weatherRow.add_child(this._hairline());
-    this._weatherRow.add_child(this._navBox('weather'));
-    island.add_child(this._weatherRow);
+
+    this._cardBox.add_child(this._weatherRow);
 
     // --------------------------------------------------- Telemetry Card (F1 HUD)
     this._telemetryRow = new St.BoxLayout({
       style_class: 'noir-island-pad noir-island-row',
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -1231,13 +1281,13 @@ export class Island {
     this._telemetryRow.add_child(this._telemCollapse);
     this._telemetryRow.add_child(this._hairline());
     this._telemetryRow.add_child(telemCol2);
-    this._telemetryRow.add_child(this._hairline());
-    this._telemetryRow.add_child(this._navBox('telemetry'));
-    island.add_child(this._telemetryRow);
+
+    this._cardBox.add_child(this._telemetryRow);
 
     // --------------------------------------------------- Lap Timer Card (Chrono)
     this._timerRow = new St.BoxLayout({
       style_class: 'noir-island-pad noir-island-row',
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -1341,13 +1391,13 @@ export class Island {
     this._timerRow.add_child(this._timerCollapse);
     this._timerRow.add_child(this._hairline());
     this._timerRow.add_child(timerCol2);
-    this._timerRow.add_child(this._hairline());
-    this._timerRow.add_child(this._navBox('timer'));
-    island.add_child(this._timerRow);
+
+    this._cardBox.add_child(this._timerRow);
 
     // --------------------------------------------------- Rosso Notch Drop Shelf
     this._dropRow = new St.BoxLayout({
       style_class: 'noir-island-pad noir-island-row',
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -1422,13 +1472,13 @@ export class Island {
     this._dropRow.add_child(this._dropCollapse);
     this._dropRow.add_child(this._hairline());
     this._dropRow.add_child(dropCol2);
-    this._dropRow.add_child(this._hairline());
-    this._dropRow.add_child(this._navBox('drop'));
-    island.add_child(this._dropRow);
+
+    this._cardBox.add_child(this._dropRow);
 
     // --------------------------------------------------- Carbon Clipboard Stack
     this._clipRow = new St.BoxLayout({
       style_class: 'noir-island-pad noir-island-row',
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -1514,13 +1564,13 @@ export class Island {
     this._clipRow.add_child(this._clipCollapse);
     this._clipRow.add_child(this._hairline());
     this._clipRow.add_child(clipCol2);
-    this._clipRow.add_child(this._hairline());
-    this._clipRow.add_child(this._navBox('clip'));
-    island.add_child(this._clipRow);
+
+    this._cardBox.add_child(this._clipRow);
 
     // --------------------------------------------------- Pit Command Bar
     this._cmdRow = new St.BoxLayout({
       style_class: 'noir-island-pad noir-island-row',
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -1598,13 +1648,13 @@ export class Island {
     this._cmdRow.add_child(this._cmdCollapse);
     this._cmdRow.add_child(this._hairline());
     this._cmdRow.add_child(cmdCol2);
-    this._cmdRow.add_child(this._hairline());
-    this._cmdRow.add_child(this._navBox('cmd'));
-    island.add_child(this._cmdRow);
+
+    this._cardBox.add_child(this._cmdRow);
 
     // --------------------------------------------------- Team Radio Cockpit
     this._radioRow = new St.BoxLayout({
       style_class: 'noir-island-pad noir-island-row',
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -1688,13 +1738,13 @@ export class Island {
     this._radioRow.add_child(this._radioCollapse);
     this._radioRow.add_child(this._hairline());
     this._radioRow.add_child(radioCol2);
-    this._radioRow.add_child(this._hairline());
-    this._radioRow.add_child(this._navBox('radio'));
-    island.add_child(this._radioRow);
+
+    this._cardBox.add_child(this._radioRow);
 
     // --------------------------------------------------- Track Map Mini-Radar
     this._radarRow = new St.BoxLayout({
       style_class: 'noir-island-pad noir-island-row',
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -1745,13 +1795,13 @@ export class Island {
     this._radarRow.add_child(this._radarCollapse);
     this._radarRow.add_child(this._hairline());
     this._radarRow.add_child(this._radarCarsBox);
-    this._radarRow.add_child(this._hairline());
-    this._radarRow.add_child(this._navBox('radar'));
-    island.add_child(this._radarRow);
+
+    this._cardBox.add_child(this._radarRow);
 
     // --------------------------------------------------- Ferrari Ignition HUD
     this._ignitionRow = new St.BoxLayout({
       style_class: 'noir-island-pad noir-island-row',
+      x_expand: true,
       y_expand: true,
       visible: false,
     });
@@ -1814,9 +1864,8 @@ export class Island {
     this._ignitionRow.add_child(this._igniteCollapse);
     this._ignitionRow.add_child(this._hairline());
     this._ignitionRow.add_child(igniteCol2);
-    this._ignitionRow.add_child(this._hairline());
-    this._ignitionRow.add_child(this._navBox('ignition'));
-    island.add_child(this._ignitionRow);
+
+    this._cardBox.add_child(this._ignitionRow);
   }
 
   // SFX lewat libcanberra, satu-satunya jalur suara event di shell. Dua berkas
@@ -1844,14 +1893,12 @@ export class Island {
   }
 
   _stepNavMode(delta) {
-    const modes = [
-      'media', 'telemetry', 'timer', 'radar', 'drop',
-      'clip', 'cmd', 'radio', 'ignition', 'weather',
-    ];
+    const modes = NAV_ITEMS.map(i => i.id);
     let cur = this._cardMode || (this._state === 'media' ? 'media' : 'telemetry');
     let idx = modes.indexOf(cur);
     if (idx === -1) idx = 0;
     let nextIdx = (idx + delta + modes.length) % modes.length;
+    this._navDir = delta > 0 ? 1 : -1;
     this._cardMode = modes[nextIdx];
     this._cardOpen = true;
     this._playSfx('click');
@@ -1859,12 +1906,24 @@ export class Island {
     this._render();
   }
 
-  _navBox(currentMode) {
+  _buildDock() {
     const box = new St.BoxLayout({
-      style_class: 'noir-island-nav-box',
+      style_class: 'noir-island-nav-box noir-island-dock',
+      x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
-      reactive: true,
+      visible: false,
     });
+    this._dockBtns = new Map();
+    for (const item of NAV_ITEMS) {
+      const btn = new St.Button({
+        style_class: `noir-island-nav-btn noir-island-nav-btn--${item.id}`,
+        can_focus: false,
+      });
+      btn.set_child(new St.Icon({icon_name: item.icon, icon_size: 11}));
+      btn.connect('clicked', () => this._goToMode(item.id));
+      box.add_child(btn);
+      this._dockBtns.set(item.id, btn);
+    }
     box.connect('scroll-event', (actor, event) => {
       const dir = event.get_scroll_direction();
       let step = 0;
@@ -1883,39 +1942,35 @@ export class Island {
       }
       return Clutter.EVENT_PROPAGATE;
     });
-    const items = [
-      { id: 'media', icon: 'audio-x-generic-symbolic' },
-      { id: 'telemetry', icon: 'utilities-system-monitor-symbolic' },
-      { id: 'timer', icon: 'preferences-system-time-symbolic' },
-      { id: 'radar', icon: 'find-location-symbolic' },
-      { id: 'drop', icon: 'folder-download-symbolic' },
-      { id: 'clip', icon: 'edit-copy-symbolic' },
-      { id: 'cmd', icon: 'utilities-terminal-symbolic' },
-      { id: 'radio', icon: 'audio-input-microphone-symbolic' },
-      { id: 'ignition', icon: 'security-high-symbolic' },
-      { id: 'weather', icon: 'weather-clear-symbolic' },
-    ];
-    for (const item of items) {
-      const isActive = item.id === currentMode;
-      const btn = new St.Button({
-        style_class: `noir-island-nav-btn noir-island-nav-btn--${item.id} ${isActive ? 'noir-island-nav-btn--active' : ''}`,
-        can_focus: false,
-      });
-      const icon = new St.Icon({
-        icon_name: item.icon,
-        icon_size: 11,
-      });
-      btn.set_child(icon);
-      btn.connect('clicked', () => {
-        this._playSfx('click');
-        this._cardMode = item.id;
-        this._cardOpen = true;
-        this._wake();
-        this._render();
-      });
-      box.add_child(btn);
-    }
     return box;
+  }
+
+  // Sorotan dock adalah satu-satunya bagian yang harus diperbarui saat mode
+  // berganti. Dulu status aktif dipanggang ke tiap salinan dock; sekarang
+  // cukup satu kelas yang dipindah.
+  _syncDock(mode) {
+    if (!this._dockBtns || this._dockMode === mode)
+      return;
+    this._dockMode = mode;
+    for (const [id, btn] of this._dockBtns) {
+      btn.set_style_class_name(`noir-island-nav-btn noir-island-nav-btn--${id}`
+        + (id === mode ? ' noir-island-nav-btn--active' : ''));
+    }
+  }
+
+  _goToMode(id) {
+    const modes = NAV_ITEMS.map(i => i.id);
+    const cur = this._cardMode || (this._state === 'media' ? 'media' : 'telemetry');
+    if (id === cur && this._level === 'card')
+      return;
+    const a = modes.indexOf(cur);
+    const b = modes.indexOf(id);
+    this._navDir = a >= 0 && b >= 0 && b < a ? -1 : 1;
+    this._cardMode = id;
+    this._cardOpen = true;
+    this._playSfx('click');
+    this._wake();
+    this._render();
   }
 
   _hairline() {
@@ -2219,6 +2274,10 @@ export class Island {
         log('noir-island: intro mobil tidak tersedia di shell ini');
         return;
       }
+      // Mobil masuk dari kiri, jadi hidungnya harus di kanan: geometri preset
+      // menghadap kiri dan tanpa cermin mobilnya terbaca mundur.
+      stage.widget.set_pivot_point(0.5, 0.5);
+      stage.widget.set_scale(-1, 1);
       this._f1 = stage;
       this._pillCarBox.add_child(stage.widget);
       log(`noir-island: intro mobil siap (${stage.backend})`);
@@ -2274,6 +2333,249 @@ export class Island {
     if (this._pillRow?.visible && !this._stowed && !this._fullscreen)
       return;
     this._endIntro();
+  }
+
+  // ------------------------------------------------------ transisi kartu
+  //
+  // Pindah menu tidak lagi menukar row secara mendadak. Row baru diungkap
+  // dengan clip yang tumbuh dari tepi, dan mobil F1 melintas tepat di tepi
+  // clip itu — jadi garis potongnya tersembunyi di balik bodi mobil. Row lama
+  // tetap utuh di bawahnya sampai wipe selesai, jadi tidak ada satu frame pun
+  // kartu kosong.
+  //
+  // Kenapa clip, bukan shader atau snapshot: Clutter.Clone di shell ini live
+  // (membaca sumbernya saat paint), jadi tidak bisa dipakai membekukan kartu
+  // lama; tidak ada paint_to_content di binding ini. Clip murni properti actor,
+  // nol pass offscreen, dan tetap jalan di shell 45-51.
+  _startWipe(content, incoming, outgoing, dir) {
+    if (!incoming || !this._island)
+      return;
+    // _fadeTo() baru saja memasang ramp opacity untuk row ini. Wipe mengungkap
+    // lewat clip, jadi ramp itu harus dibatalkan — kalau tidak, isinya tetap
+    // transparan walau clip-nya sudah penuh.
+    this._stopRamp(incoming, TULIS_OPACITY);
+    incoming.set_opacity(255);
+    incoming.set_translation(0, 0, 0);
+    incoming.visible = true;
+
+    if (outgoing && outgoing !== incoming) {
+      this._stopRamp(outgoing, TULIS_OPACITY);
+      outgoing.set_opacity(255);
+      outgoing.set_translation(0, 0, 0);
+      outgoing.visible = true;
+      // Row baru harus di ATAS row lama; urutan anak di BinLayout mengikuti
+      // urutan pembuatan, bukan urutan tampil.
+      this._cardBox.set_child_above_sibling(incoming, outgoing);
+    } else {
+      this._cardBox.set_child_above_sibling(incoming, null);
+    }
+
+    this._buildDrive();
+    if (this._car && this._carLayer) {
+      this._cardBox.set_child_above_sibling(this._carLayer, null);
+      this._carLayer.visible = true;
+      // Cermin, bukan rotasi: hidung harus selalu memimpin. Geometri preset
+      // menghadap KIRI (hidung di x negatif), jadi laju ke kanan justru butuh
+      // cermin. Tanpa ini mobil melintas mundur — rig menangkap hidung di
+      // belakang pada kedua arah.
+      this._car.widget.set_scale(dir > 0 ? -1 : 1, 1);
+      this._car.widget.set_position(-DRIVE_W, 0);
+      this._car.setVisible(true);
+    }
+
+    const h = Math.max(1, this._island.height || CARD_H.telemetry);
+    incoming.set_clip(0, 0, 0, h);
+    this._trans = {
+      content,
+      incoming,
+      outgoing: outgoing && outgoing !== incoming ? outgoing : null,
+      dir,
+      t0: monoMs(),
+    };
+    this._stepWipe(0);
+
+    // Preferensi sistem "matikan animasi" harus dihormati: wipe 420 ms adalah
+    // animasi, jadi mendaratkannya langsung lebih benar daripada memaksa
+    // gerak. Mobil tetap dibangun (murah, sekali) tapi tidak pernah diputar.
+    if (!this._animOn()) {
+      this._stepWipe(1);
+      this._finishWipe();
+      return;
+    }
+
+    if (this._wipeTimer)
+      GLib.source_remove(this._wipeTimer);
+    this._wipeTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RAMP_MS, () => {
+      const tr = this._trans;
+      if (!tr) {
+        this._wipeTimer = 0;
+        return GLib.SOURCE_REMOVE;
+      }
+      const p = Math.min(1, Math.max(0, (monoMs() - tr.t0) / WIPE_MS));
+      this._stepWipe(p);
+      if (p >= 1) {
+        this._wipeTimer = 0;
+        this._finishWipe();
+        return GLib.SOURCE_REMOVE;
+      }
+      return GLib.SOURCE_CONTINUE;
+    });
+  }
+
+  _stepWipe(p) {
+    const tr = this._trans;
+    if (!tr || !this._island)
+      return;
+    // Smoothstep: mobil masuk dan berhenti dengan lembut. Linear terbaca
+    // seperti gambar yang digeser, bukan mobil yang melintas.
+    const e = p * p * (3 - 2 * p);
+    const w = Math.max(1, this._island.width || CARD_W.telemetry);
+    const h = Math.max(1, this._island.height || CARD_H.telemetry);
+    // Tepi mulai setengah mobil di luar kiri dan berakhir setengah mobil di
+    // luar kanan, jadi mobilnya benar-benar masuk dan keluar, bukan muncul
+    // mendadak di tepi.
+    const edge = -DRIVE_W / 2 + e * (w + DRIVE_W);
+    const reveal = Math.max(0, Math.min(w, edge));
+    // Kedua row di-clip, bukan hanya yang masuk. Row kartu transparan, jadi row
+    // lama yang dibiarkan utuh menembus di area yang sudah ter-reveal: tombol
+    // MODE/RESET kartu timer masih terbaca di atas kartu telemetri. Dengan dua
+    // clip yang bertemu tepat di tepi, tidak ada piksel yang tumpang tindih.
+    if (tr.dir < 0) {
+      const cut = Math.round(w - reveal);
+      tr.incoming.set_clip(cut, 0, w - cut, h);
+      if (tr.outgoing)
+        tr.outgoing.set_clip(0, 0, cut, h);
+    } else {
+      const cut = Math.round(reveal);
+      tr.incoming.set_clip(0, 0, cut, h);
+      if (tr.outgoing)
+        tr.outgoing.set_clip(cut, 0, w - cut, h);
+    }
+    if (this._car) {
+      const cx = tr.dir < 0 ? w - edge : edge;
+      // Posisi absolut, bukan translation: anak BinLayout selalu di tengah, jadi
+      // x_align START diabaikan dan mobil meleset 230 px dari tepi clip. Layer
+      // FixedLayout membuat posisinya persis angka yang dihitung di sini.
+      this._car.widget.set_position(Math.round(cx - DRIVE_W / 2),
+        Math.round((h - DRIVE_H) / 2));
+      if (this._opt.fxProbe) {
+        const cl = tr.incoming.get_clip();
+        const co = tr.outgoing ? tr.outgoing.get_clip() : null;
+        const o = tr.outgoing;
+        log(`wipe p=${p.toFixed(2)} edge=${Math.round(edge)} in=${cl ? `${cl[0]},${cl[2]}` : 'none'} out=${co ? `${co[0]},${co[2]}` : 'none'} outvis=${o ? o.visible : '-'} outop=${o ? o.opacity : '-'} outpos=${o ? o.get_position() : '-'} outw=${o ? o.width : '-'} inw=${tr.incoming.width}`);
+      }
+    }
+  }
+
+  _finishWipe() {
+    if (this._wipeTimer) {
+      GLib.source_remove(this._wipeTimer);
+      this._wipeTimer = 0;
+    }
+    const tr = this._trans;
+    this._trans = null;
+    if (!tr)
+      return;
+    const {incoming, outgoing} = tr;
+    if (incoming) {
+      try {
+        incoming.remove_clip();
+      } catch (e) {
+        // Actor yang sudah dilepas bukan alasan melempar saat pembongkaran.
+      }
+      incoming.set_opacity(255);
+      incoming.set_translation(0, 0, 0);
+    }
+    if (outgoing && outgoing !== incoming) {
+      try {
+        outgoing.remove_clip();
+      } catch (e) {
+        // idem: actor yang sudah dilepas bukan alasan melempar.
+      }
+      outgoing.visible = false;
+      outgoing.set_opacity(255);
+      outgoing.set_translation(0, 0, 0);
+    }
+    if (this._car) {
+      this._car.setVisible(false);
+      this._car.widget.set_position(-DRIVE_W, 0);
+    }
+    if (this._carLayer)
+      this._carLayer.visible = false;
+  }
+
+  // gnome-shell mematikan animasinya sendiri saat renderer-nya software
+  // (llvmpipe di rig Xephyr), dan itu bukan preferensi user. Yang dibaca di
+  // sini preferensi aslinya, supaya rig tetap bisa menguji transisi sementara
+  // user yang memang mematikan animasi tidak dipaksa melihatnya.
+  _animOn() {
+    try {
+      this._iface ??= new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+      return this._iface.get_boolean('enable-animations');
+    } catch (e) {
+      return true;
+    }
+  }
+
+  _buildDrive() {
+    if (this._car || this._carPending || this._dead)
+      return;
+    // Mobil transisi hidup DI DALAM kartu, jadi mode subtle boleh memakainya;
+    // yang tidak boleh adalah off.
+    if (this._opt.fxMode === 'off' || !this._cardBox)
+      return;
+
+    this._carPending = true;
+    const gen = this._fxGen;
+    Promise.all([
+      import('./src/fx/Stage.js'),
+      import('./src/fx/presets/f1intro.js'),
+    ]).then(([{Stage}, {f1drive: preset}]) => {
+      if (gen !== this._fxGen)
+        return;
+      this._carPending = false;
+      if (this._dead || this._car || !this._cardBox)
+        return;
+
+      const stage = new Stage({
+        id: preset.id,
+        width: DRIVE_W,
+        height: DRIVE_H,
+        preset,
+        fps: this._opt.fxFps,
+      });
+      if (!stage.ready) {
+        stage.destroy();
+        log('noir-island: mobil transisi tidak tersedia di shell ini');
+        return;
+      }
+      stage.widget.set_size(DRIVE_W, DRIVE_H);
+      // Pivot di tengah supaya scale_x = -1 (arah balik) bercermin di tempat,
+      // bukan menggeser mobil satu lebar penuh.
+      stage.widget.set_pivot_point(0.5, 0.5);
+      stage.widget.visible = false;
+
+      // Layer sendiri dengan FixedLayout. BinLayout selalu memusatkan anaknya
+      // (x_align diabaikan di shell ini), jadi mobil yang ditaruh langsung di
+      // _cardBox selalu meleset setengah lebar kartu. Dengan FixedLayout,
+      // set_position() adalah koordinat kartu yang sebenarnya.
+      const layer = new St.Widget({
+        layout_manager: new Clutter.FixedLayout(),
+        x_expand: true,
+        y_expand: true,
+        reactive: false,
+        visible: false,
+      });
+      layer.add_child(stage.widget);
+      this._cardBox.add_child(layer);
+      this._carLayer = layer;
+      this._car = stage;
+      log(`noir-island: mobil transisi siap (${stage.backend})`);
+    }).catch(e => {
+      if (gen === this._fxGen)
+        this._carPending = false;
+      log(`noir-island: mobil transisi dilewati: ${e.message}`);
+    });
   }
 
   // ------------------------------------------------------------ rev strip
@@ -2453,6 +2755,18 @@ export class Island {
 
   _destroyFx() {
     this._fxGen++;
+
+    this._finishWipe();
+    if (this._car) {
+      this._car.destroy();
+      this._car = null;
+    }
+    if (this._carLayer) {
+      this._carLayer.destroy();
+      this._carLayer = null;
+    }
+    this._iface = null;
+    this._carPending = false;
 
     this._endIntro();
     if (this._f1) {
@@ -2772,6 +3086,9 @@ export class Island {
   _stow() {
     if (this._stowed || !this._island)
       return;
+    // Wipe yang tertinggal akan menyisakan clip dan mobil di kartu yang sudah
+    // disembunyikan; mendaratkannya sekarang membuat render berikutnya bersih.
+    this._finishWipe();
     this._stowed = true;
     this._stowAt = 0;
     this._cardOpen = false;
@@ -2914,19 +3231,27 @@ export class Island {
   // Teks yang muncul mendadak di tengah morph ukuran terlihat pop. Isi state
   // baru dinaikkan opacity-nya telat, setelah card hampir selesai melebar —
   // pola island yang tumbuh dulu baru menampilkan isinya.
+  _rowFor(content) {
+    switch (content) {
+      case 'media': return this._mediaRow;
+      case 'notif': return this._notifRow;
+      case 'weather': return this._weatherRow;
+      case 'telemetry': return this._telemetryRow;
+      case 'timer': return this._timerRow;
+      case 'drop': return this._dropRow;
+      case 'clip': return this._clipRow;
+      case 'cmd': return this._cmdRow;
+      case 'radio': return this._radioRow;
+      case 'radar': return this._radarRow;
+      case 'ignition': return this._ignitionRow;
+      default: return null;
+    }
+  }
+
   _fadeTo(level, content) {
     const rows = level !== 'card' ? [this._pillRow]
-      : content === 'notif' ? [this._notifRow]
-      : content === 'weather' ? [this._weatherRow]
-      : content === 'telemetry' ? [this._telemetryRow]
-      : content === 'timer' ? [this._timerRow]
-      : content === 'drop' ? [this._dropRow]
-      : content === 'clip' ? [this._clipRow]
-      : content === 'cmd' ? [this._cmdRow]
-      : content === 'radio' ? [this._radioRow]
-      : content === 'radar' ? [this._radarRow]
-      : content === 'ignition' ? [this._ignitionRow]
-      : [this._mediaRow, this._progress];
+      : content === 'media' ? [this._mediaRow, this._progress]
+      : [this._rowFor(content)];
     for (const row of rows) {
       if (!row)
         continue;
@@ -2967,6 +3292,20 @@ export class Island {
         () => this._stepRamps());
   }
 
+  // Ramp yang dibatalkan harus hilang dari Set, bukan hanya ditimpa: kalau
+  // tidak, timer tetap berdetak sampai durasinya habis dan menulis opacity
+  // yang sudah tidak relevan.
+  _stopRamp(actor, tulis) {
+    if (!this._ramps)
+      return;
+    for (const r of this._ramps) {
+      if (r.actor === actor && r.tulis === tulis) {
+        this._ramps.delete(r);
+        return;
+      }
+    }
+  }
+
   _stepRamps() {
     const kini = monoMs();
     for (const r of this._ramps) {
@@ -3000,6 +3339,7 @@ export class Island {
   _collapse() {
     if (!this._cardOpen)
       return;
+    this._finishWipe();
     this._cardOpen = false;
     this._cardMode = null;
     // Menyusut karena klik adalah aksi user: jam idle mulai ulang supaya pill
@@ -3560,6 +3900,11 @@ export class Island {
   _render() {
     if (!this._island || this._dead)
       return;
+    // Level dan kartu sebelumnya dicatat sebelum apa pun berubah: wipe butuh
+    // row lama yang masih terlihat, dan _animateTo() menimpa _lastLevel.
+    const prevLevel = this._lastLevel;
+    const prevCardContent = this._lastCardContent;
+    const prevCardRow = this._lastCardRow;
     // Keputusan banner didahulukan dari keputusan kartu: selama island sanggup
     // jadi wajah notifikasi, shell tidak boleh menampilkan yang kedua — dan itu
     // berlaku bahkan ketika island sedang tertidur.
@@ -3636,8 +3981,27 @@ export class Island {
       return;
     this._sig = kunci;
 
+    // Konten baru datang di tengah wipe: mendaratkan wipe dulu. Menahan render
+    // sampai animasi selesai jauh lebih rumit dan bisa meninggalkan row yang
+    // salah terlihat kalau ada notifikasi yang menang.
+    if (this._trans && this._trans.content !== content)
+      this._finishWipe();
+
     const card = level === 'card';
     this._pillRow.visible = !card;
+    this._cardBox.visible = card;
+    this._dock.visible = card;
+    this._syncDock(content);
+
+    // Wipe hanya untuk perpindahan yang terlihat: buka kartu pertama, atau
+    // pindah menu. Notifikasi punya ukuran sendiri dan tidak ikut di-wipe.
+    // Mode off berarti tidak ada gerak sama sekali: wipe tanpa mobil terlihat
+    // seperti garis potong yang menyapu teks, jadi off tetap memakai fade lama.
+    const wipe = this._opt.fxMode !== 'off' && card && content !== 'notif'
+      && prevCardContent !== 'notif'
+      && (prevLevel !== 'card' || (prevCardContent && prevCardContent !== content));
+    const outgoing = prevLevel === 'card' && prevCardContent !== content
+      ? prevCardRow : null;
     this._mediaRow.visible = card && content === 'media';
     this._progress.visible = card && content === 'media';
     this._notifRow.visible = card && content === 'notif';
@@ -3650,6 +4014,12 @@ export class Island {
     this._radioRow.visible = card && content === 'radio';
     this._radarRow.visible = card && content === 'radar';
     this._ignitionRow.visible = card && content === 'ignition';
+    // Render ulang di tengah wipe (tick telemetri mengubah angka CPU setiap
+    // 500 ms) akan menyembunyikan row lama lewat blok di atas, dan separuh
+    // kartu yang belum ter-reveal jadi kosong. Row yang sedang jadi alas wipe
+    // tidak boleh ikut disembunyikan sampai wipe-nya mendarat.
+    if (this._trans && this._trans.outgoing)
+      this._trans.outgoing.visible = true;
 
     if (card && content === 'notif')
       this._fillNotif(badge);
@@ -3683,6 +4053,9 @@ export class Island {
     const bentuk = `${level}|${content}`;
     if (bentuk !== this._shape || this._stowed || (!this._bloomTimerId && (this._island.width !== targetW || this._island.height !== targetH)))
       this._animateTo(level, content);
+    if (wipe)
+      this._startWipe(content, this._rowFor(content), outgoing, this._navDir || 1);
+    this._navDir = 0;
     const asal = content === 'media' ? player.identity
       : content === 'notif' ? String(this._showing?.src?.title ?? '?') : '';
     // ambient ikut dicetak: provider adalah satu-satunya bagian island yang tidak
@@ -3699,6 +4072,9 @@ export class Island {
     this._state = content;
     this._level = level;
     this._shape = bentuk;
+    // Row terakhir yang menempati kartu. Dipakai wipe berikutnya sebagai alas.
+    this._lastCardContent = card ? content : null;
+    this._lastCardRow = card ? this._rowFor(content) : null;
   }
 
   _fillPill(player, content, jam, badge) {

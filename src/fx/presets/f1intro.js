@@ -1,16 +1,18 @@
-// noir-island — intro mobil F1.
+// noir-island — mobil F1 untuk intro pill dan untuk transisi kartu.
 //
-// Muncul di slot jam pada pill selama ~0,9 dtk setiap island bangun, lalu
-// hilang dan jamnya kembali. Bukan logo tim: siluetnya disusun dari primitif
-// 2D (kapsul + elips) lalu diekstrusi, sama seperti kuda — satu berkas GLSL,
-// nol aset, nol masalah merek.
+// Bukan logo tim: siluetnya disusun dari primitif 2D (kapsul + elips) lalu
+// diekstrusi, sama seperti kuda — satu berkas GLSL, nol aset, nol masalah merek.
 //
-// Ukurannya 62x26 px, jadi yang bisa dibaca mata cuma siluet: hidung rendah,
-// sidepod, airbox, sayap belakang tinggi. Detail kecil (halo, bargeboard,
-// endplate ganda) akan jadi noda satu piksel dan sengaja tidak digambar.
+// Dua pemakaian, satu geometri:
+//   f1intro — 62x26 di slot jam pill. Mobil meluncur masuk dari kiri, parkir,
+//             lalu jam kembali.
+//   f1drive — 120x44, melintas di dalam kartu saat transisi antar-menu.
+//             Ukurannya lebih besar dan roda berputar cepat; karena hanya
+//             terlihat ~0,4 dtk sambil bergerak, yang dibaca mata memang
+//             siluet + roda, bukan detail.
 //
 // Animasi seluruhnya fungsi dari uTime — Stage mereset uTime setiap kali
-// objek ini dimunculkan, jadi intro selalu mulai dari nol tanpa state di JS.
+// objek ini dimunculkan, jadi keduanya selalu mulai dari nol tanpa state di JS.
 
 import {DECLS} from '../glsl/common.js';
 import {PRIMS, LIGHTING} from '../glsl/sdf.js';
@@ -51,7 +53,7 @@ float f1Wheel2(vec2 p) {
 }
 `;
 
-const SCENE = `
+const introScene = `
 // Hidung masuk dari kiri lalu berhenti. Ease-out kubik, bukan linear: mobil
 // yang melambat terbaca sebagai mengerem, yang linear terbaca sebagai geser.
 float introEase() {
@@ -60,7 +62,18 @@ float introEase() {
   float k = clamp(uTime / 0.55, 0.0, 1.0);
   return 1.0 - pow(1.0 - k, 3.0);
 }
+`;
 
+const driveScene = `
+// Di mode drive mobil tidak pernah masuk sendiri: yang menggerakkannya adalah
+// translation_x aktor di island.js. Jadi offset-nya nol, ditambah sedikit
+// pantulan supaya tidak terbaca sebagai stiker yang digeser.
+float driveBounce() {
+  return sin(uTime * 11.0) * 0.010;
+}
+`;
+
+const SCENE = `
 vec3 carTilt(vec3 p) {
   vec3 q = p;
   // Sedikit dilihat dari atas. Tanpa ini siluetnya terbaca sebagai stiker.
@@ -73,21 +86,35 @@ vec3 carTilt(vec3 p) {
 // benar-benar di tengah kotak, bukan menempel ke bawah.
 vec2 carUV(vec3 p) {
   vec3 q = carTilt(p);
-  // +0.10 di posisi akhir: siluetnya nyaris selebar kotak, dan tanpa margin
-  // ini sayap depan tergores tepi kiri widget.
-  return q.xy - vec2(mix(-4.2, 0.10, introEase()), 0.126);
+  return q.xy - vec2(__OFFX__, 0.126 + __OFFY__);
 }
 
 float sdScene(vec3 p) {
   vec3 q = carTilt(p);
-  vec2 c = q.xy - vec2(mix(-4.2, 0.10, introEase()), 0.126);
+  vec2 c = q.xy - vec2(__OFFX__, 0.126 + __OFFY__);
   float body = sdExtrude(f1Body2(c), q.z, 0.085);
   float wheels = sdExtrude(f1Wheel2(c), q.z, 0.155);
   return min(body, wheels);
 }
+
+float wheelSpin() {
+  return __SPIN__;
+}
 `;
 
-const BODY = `
+function makePreset({id, drive}) {
+  const offX = drive ? '0.0' : 'mix(-4.2, 0.10, introEase())';
+  const offY = drive ? 'driveBounce()' : '0.0';
+  const spin = drive ? 'uTime * 34.0' : 'uTime * (7.0 + 16.0 * (1.0 - introEase()))';
+  // replaceAll, bukan replace: __OFFX__/__OFFY__ muncul dua kali (carUV dan
+  // sdScene). Dengan replace biasa kemunculan kedua tertinggal dan shader gagal
+  // dikompilasi — rig sempat mencatat "`__OFFX__' undeclared".
+  const scene = SCENE
+    .replaceAll('__OFFX__', offX)
+    .replaceAll('__OFFY__', offY)
+    .replaceAll('__SPIN__', spin);
+
+  const BODY = `
   // Origin tekstur offscreen ada di BAWAH: tanpa pembalikan ini mobilnya
   // tergambar roda di atas.
   vec2 uv = vec2(ICOORD.x, 1.0 - ICOORD.y);
@@ -99,7 +126,7 @@ const BODY = `
   float t = 0.0;
   float hit = 0.0;
   float minD = 1e5;
-  for (int i = 0; i < 48; i++) {
+  for (int i = 0; i < ${drive ? 40 : 48}; i++) {
     float d = sdScene(ro + rd * t);
     minD = min(minD, d);
     if (d < 0.0015) { hit = 1.0; break; }
@@ -127,8 +154,11 @@ const BODY = `
 
     vec3 base = mix(ROSSO, CARBON * 1.4, clamp(wheelMask + wingMask, 0.0, 1.0));
 
-    vec3 col = base * (0.42 + 1.00 * dif);
-    col += CREAM * rim * 0.22;
+    // Ambient 0.55, bukan 0.42: di dalam kartu yang latarnya hitam, rosso
+    // dengan ambient rendah terbaca cokelat. Rim ikut dinaikkan supaya tepi
+    // bodi tetap terpisah dari latar.
+    vec3 col = base * (0.55 + 1.05 * dif);
+    col += CREAM * rim * 0.28;
 
     // Kokpit: satu bercak gelap di atas monokok. Tanpa ini bodi terbaca
     // sebagai balok merah tanpa arah.
@@ -143,8 +173,7 @@ const BODY = `
         ? vec2(-1.20, -0.40) : vec2(1.12, -0.38);
       float rw = wc.x < 0.0 ? 0.42 : 0.46;
       float rr = length(c - wc);
-      float ang = atan(c.y - wc.y, c.x - wc.x)
-        + uTime * (7.0 + 16.0 * (1.0 - introEase()));
+      float ang = atan(c.y - wc.y, c.x - wc.x) + wheelSpin();
       float ring = smoothstep(0.030, 0.0, abs(rr - rw * 0.58));
       float spokes = smoothstep(0.20, 0.80, abs(sin(ang * 2.5)))
         * smoothstep(rw * 0.56, rw * 0.28, rr);
@@ -155,16 +184,27 @@ const BODY = `
 
     outColor = vec4(tonemap(col), 1.0);
   } else {
-    float halo = exp(-minD * 9.0) * 0.10;
-    outColor = vec4(ROSSO * halo, halo);
+    ${drive
+    ? `// Bayangan kontak tipis di bawah mobil: tanpa ini mobil melayang di atas
+    // kartu. Bukan halo merah — di dalam kartu glow terbaca sebagai noise.
+    float sh = sdEll2(p - vec2(0.0, -0.66), vec2(1.55, 0.085));
+    float sa = smoothstep(0.10, -0.10, sh) * 0.30;
+    outColor = vec4(0.0, 0.0, 0.0, sa);`
+    : `float halo = exp(-minD * 9.0) * 0.10;
+    outColor = vec4(ROSSO * halo, halo);`}
   }
 
   cogl_color_out = outColor;
 `;
 
-export const f1intro = {
-  id: 'f1intro',
-  uniforms: ['uTime', 'uSize', 'uEnergy', 'uPulse', 'uTilt', 'uPixelRatio'],
-  declarations: DECLS + PRIMS + F1 + SCENE + LIGHTING,
-  body: BODY,
-};
+  return {
+    id,
+    uniforms: ['uTime', 'uSize', 'uEnergy', 'uPulse', 'uTilt', 'uPixelRatio'],
+    declarations: DECLS + PRIMS + F1
+      + (drive ? driveScene : introScene) + scene + LIGHTING,
+    body: BODY,
+  };
+}
+
+export const f1intro = makePreset({id: 'f1intro', drive: false});
+export const f1drive = makePreset({id: 'f1drive', drive: true});

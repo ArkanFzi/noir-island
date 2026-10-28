@@ -495,6 +495,12 @@
   y-align: center;
 }
 
+/* Footer dock bersama. Semua kartu memakai satu dock ini, jadi posisinya tidak
+   pernah bergeser saat isi kartu berganti dan tidak ikut ter-wipe. */
+.noir-island-dock {
+  margin: 1px 0 2px;
+}
+
 .noir-island-nav-btn {
   padding: 2px 4px;
   border-radius: 5px;
