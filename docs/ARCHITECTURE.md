@@ -8,7 +8,7 @@ di sini diambil dari kode, bukan dari ingatan.
 - `island.js` — 4.734 baris, 180 KB (inti)
 - `extension.js` — 66 baris (stub pemuat)
 - `stylesheet.css` — 948 baris
-- `schemas/…gschema.xml` — 13 kunci
+- `schemas/…gschema.xml` — 14 kunci
 - 10 mode kartu, 3 tingkat ukuran, 2 sumber interupsi
 
 ## 1. Ringkasan satu paragraf
@@ -45,7 +45,7 @@ path repo yang dipatok di kartu Command. Ketiganya sudah diselesaikan di sini
 extension.js        stub: memilih folder build (CURRENT) lalu import island.js
 island.js           seluruh perilaku: UI, state machine, tenant data, I/O
 stylesheet.css      seluruh gaya; warna hidup di sini, bukan di JS
-schemas/*.xml       13 kunci gsettings (masa tampil, tidur, ambient, cuaca, command)
+schemas/*.xml       14 kunci gsettings (masa tampil, tidur, ambient, cuaca, command)
 sounds/*.oga        2 SFX yang dulu hanya ada di monorepo
 ```
 
@@ -262,7 +262,7 @@ Artinya "4-Tire Pirelli Heatmap" adalah visualisasi satu sensor dengan variasi
 buatan, dan "audio-reactive" adalah gelombang sinus dari posisi lagu. Kalau repo
 ini dipublikasikan, README harus menyebut ini supaya tidak menyesatkan.
 
-## 13. Pengaturan (13 kunci)
+## 13. Pengaturan (14 kunci)
 
 | Kunci | Default | Efek |
 |---|---|---|
@@ -309,7 +309,7 @@ Severity: **T**inggi (bisa merusak sesi / fitur tidak berfungsi), **S**edang
 | 10 | S | `_fillRadar()` memanggil `destroy_all_children()` lalu membuat ulang sampai 4 tombol **dua kali per detik** selama kartu terlihat. | `_fillRadar()` |
 | 11 | S | Zona termal dipatok (`thermal_zone3/0/2`); di laptop lain bisa tidak ada → suhu jatuh ke angka sintetis tanpa peringatan. | `_getCpuTemp()` |
 | 12 | S | API internal Shell (`messageTray.bannerBlocked`, `panel.statusArea.dateMenu`, `Main.panel.height`) dipakai langsung; `shell-version` hanya `46`. GNOME 47+ perlu audit. | `metadata.json` |
-| 13 | S | Tidak ada `prefs.js`: 13 kunci hanya bisa diubah lewat terminal. | — |
+| 13 | S | Tidak ada `prefs.js`: 14 kunci hanya bisa diubah lewat terminal. | — |
 | 14 | R | `font-family: Inter` / `Titillium Web` tanpa daftar fallback; di mesin tanpa font itu seluruh tipografi jatuh ke font shell. | `stylesheet.css` |
 | 15 | R | String UI hardcoded Indonesia (`Tutup`, `Buka`, `BERSIHKAN`) tanpa gettext. | — |
 | 16 | R | Emoji `🏎` di label radar bergantung font emoji. | `_fillRadar()` |

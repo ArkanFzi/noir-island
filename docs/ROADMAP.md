@@ -17,7 +17,7 @@ Nomor merujuk ke tabel temuan di `docs/ARCHITECTURE.md` §14.
       Kalau mati, island tetap menampilkan notifikasi tetapi `bannerBlocked`
       tidak pernah disentuh. Wajib untuk siapa pun yang pernah kehilangan banner
       karena extension error.
-- [ ] **#13 `prefs.js`.** Form sederhana untuk 13 kunci yang sudah ada:
+- [ ] **#13 `prefs.js`.** Form sederhana untuk 14 kunci yang sudah ada:
       slider masa tampil, sakelar ambient, entri lokasi cuaca, path repo.
       Tanpa ini extension tidak layak di extensions.gnome.org.
 
