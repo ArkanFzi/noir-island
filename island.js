@@ -226,6 +226,13 @@ export class Island {
     // Efek 3D: null berarti tidak ada yang perlu digambar maupun dibongkar.
     this._fx = null;
     this._fxPending = false;
+    this._fxProbe = false;
+    this._fxPulseUntil = 0;
+    // Nomor generasi: import dinamis selesai beberapa milidetik kemudian, dan
+    // tanpa penanda ini fx yang sudah dimatikan bisa hidup lagi saat promise-nya
+    // mendarat — persis kebalikan dari gunanya kill-switch.
+    this._fxGen = 0;
+    this._pomoDone = false;
     this._tiltX = 0;
     this._tiltY = 0;
     this._players = new Map();
@@ -579,6 +586,13 @@ export class Island {
   _syncOpts() {
     for (const [key, field] of Object.entries(OPT))
       this._opt[field] = this._settings.get_value(key).unpack();
+    // fx-mode harus berlaku tanpa logout: kalau tidak, satu-satunya cara
+    // mematikan efek yang bermasalah adalah me-restart shell — persis situasi
+    // yang paling tidak diinginkan saat ada yang salah.
+    if (this._opt.fxMode === 'off' && this._opt.fxProbe !== true)
+      this._destroyFx();
+    else if (!this._fx && !this._fxPending && this._island)
+      this._buildFx();
     // Hold yang baru saja dipangkas boleh menjatuhkan kartu lebih awal; itu
     // pekerjaan _tick(), yang sudah berlari setiap 500 dtk.
     this._render();
@@ -2026,25 +2040,38 @@ export class Island {
   _buildFx() {
     if (this._fx || this._fxPending)
       return;
-    // Sampai preset pertama matang, satu-satunya jalan menyalakan efek adalah
-    // kunci debug. fx-mode dibaca di _syncFx() untuk fase berikutnya.
-    if (this._opt.fxProbe !== true)
+
+    // Probe menang atas mode: dia alat diagnosa, dan harus tetap bisa dipakai
+    // walau fx-mode sedang off. Selain probe, hanya mode full yang membangun
+    // objek 3D — subtle sengaja cuma kemiringan.
+    const probe = this._opt.fxProbe === true;
+    if (!probe && this._opt.fxMode !== 'full')
       return;
 
     this._fxPending = true;
-    Promise.all([
-      import('./src/fx/Stage.js'),
-      import('./src/fx/presets/probe.js'),
-    ]).then(([{Stage}, {probe}]) => {
+    const gen = this._fxGen;
+    const load = probe
+      ? Promise.all([
+        import('./src/fx/Stage.js'),
+        import('./src/fx/presets/probe.js'),
+      ]).then(([{Stage}, {probe: preset}]) => ({Stage, preset}))
+      : Promise.all([
+        import('./src/fx/Stage.js'),
+        import('./src/fx/presets/cavallino.js'),
+      ]).then(([{Stage}, {cavallino: preset}]) => ({Stage, preset}));
+
+    load.then(({Stage, preset}) => {
+      if (gen !== this._fxGen)
+        return;
       this._fxPending = false;
       if (this._dead || this._fx)
         return;
 
       const stage = new Stage({
-        id: 'probe',
+        id: preset.id,
         width: 96,
         height: 96,
-        preset: probe,
+        preset,
         fps: this._opt.fxFps,
       });
       if (!stage.ready) {
@@ -2054,19 +2081,53 @@ export class Island {
       }
 
       this._fx = stage;
+      this._fxProbe = probe;
       Main.layoutManager.addChrome(stage.widget, {affectsInputRegion: false});
-      const mon = this._monitor();
-      if (mon) {
-        stage.widget.set_position(
-          mon.x + Math.round((mon.width - 96) / 2),
-          mon.y + 160);
-      }
-      stage.setVisible(true);
+      this._placeFx();
+      // Probe langsung tampil (island tidak perlu bangun); badge menunggu
+      // kejadian, jadi widget-nya tetap tersembunyi setelah dibangun.
+      if (probe)
+        stage.setVisible(true);
       log(`noir-island: fx siap (${stage.backend})`);
     }).catch(e => {
-      this._fxPending = false;
+      if (gen === this._fxGen)
+        this._fxPending = false;
       log(`noir-island: fx dilewati: ${e.message}`);
     });
+  }
+
+  // Badge digantung di bawah tengah island. Posisinya ikut _place(), jadi ikut
+  // bergeser saat island melebar, kartu terbuka, atau monitor berubah.
+  _placeFx() {
+    if (!this._fx || !this._island)
+      return;
+    // Di bawah tengah island, bukan di kanannya: kartu notifikasi bisa selebar
+    // 570 px, dan badge yang menempel di ujung kanan terlihat lepas dari
+    // island-nya.
+    //
+    // Tinggi island dibaca SAAT INI, bukan saat _fxCelebrate dipanggil: kartu
+    // baru terbuka setelah _surface(), jadi posisi yang dihitung lebih awal
+    // membuat badge menumpuk di bawah pil dan kepalanya tertutup kartu.
+    const w = this._fx.widget.width || 96;
+    const x = Math.round(this._island.x + (this._island.width - w) / 2);
+    const y = Math.round(this._island.y + this._island.height + 8);
+    const fx = this._fx.widget;
+    if (fx.x === x && fx.y === y)
+      return;
+    fx.set_position(x, y);
+  }
+
+  // Satu kejadian = satu tampil singkat. Tidak ada animasi yang menyala
+  // selamanya: setelah jendela ini habis, _syncFx mematikannya lagi.
+  _fxCelebrate() {
+    if (!this._fx || this._fxProbe || this._opt.fxMode !== 'full')
+      return;
+    if (this._fullscreen)
+      return;
+    this._fxPulseUntil = monoMs() + 2600;
+    this._placeFx();
+    this._fx.setPulse(1);
+    this._fx.setVisible(true);
   }
 
   // Dipanggil dari _tick (500 ms), bukan dari jalur render: keputusan "boleh
@@ -2074,19 +2135,36 @@ export class Island {
   _syncFx() {
     if (!this._fx)
       return;
-    // Pola uji sengaja melewati guard: gunanya memang untuk membuktikan shader
-    // melukis, dan island yang sedang tidur tidak akan pernah melukis apa pun.
-    const visible = this._opt.fxProbe === true
-      ? true
-      : !!this._island?.visible && !this._stowed && !this._fullscreen;
-    this._fx.setVisible(visible);
-    if (visible)
+
+    if (this._fxProbe) {
+      this._fx.setVisible(true);
       this._fx.setEnergy((this._cpuUsage || 0) / 100);
+      return;
+    }
+
+    if (!this._fxPulseUntil)
+      return;
+
+    const sisa = this._fxPulseUntil - monoMs();
+    if (sisa <= 0) {
+      this._fxPulseUntil = 0;
+      this._fx.setPulse(0);
+      this._fx.setVisible(false);
+      return;
+    }
+    // Redup bertahap, bukan mati mendadak: objek yang hilang seketika terbaca
+    // sebagai kedipan bug.
+    this._placeFx();
+    this._fx.setPulse(Math.min(1, sisa / 2600));
+    this._fx.setEnergy((this._cpuUsage || 0) / 100);
   }
 
   _destroyFx() {
-    if (!this._fx)
+    this._fxGen++;
+    if (!this._fx) {
+      this._fxPending = false;
       return;
+    }
     try {
       Main.layoutManager.removeChrome(this._fx.widget);
     } catch (e) {
@@ -2095,6 +2173,8 @@ export class Island {
     this._fx.destroy();
     this._fx = null;
     this._fxPending = false;
+    this._fxProbe = false;
+    this._fxPulseUntil = 0;
   }
 
   _place() {
@@ -2108,6 +2188,7 @@ export class Island {
       else
         this._syncHorizonRail(this._island.width || PILL_W, x);
     }
+    this._placeFx();
   }
 
   _syncHorizonRail(w, x) {
@@ -3682,6 +3763,14 @@ export class Island {
       const POMO_TOTAL = 25 * 60 * 1000;
       const remainMs = Math.max(0, POMO_TOTAL - elapsed);
       const remainSec = Math.floor(remainMs / 1000);
+      if (remainSec === 0) {
+        if (!this._pomoDone) {
+          this._pomoDone = true;
+          this._fxCelebrate();
+        }
+      } else {
+        this._pomoDone = false;
+      }
       this._timerModeLabel.set_text(remainSec === 0 ? 'PIT STOP REQUIRED' : 'STINT FOCUS (POMODORO)');
       this._timerTimeLabel.set_text(mmss(remainSec));
     } else {
@@ -4750,6 +4839,7 @@ export class Island {
     // Island yang sedang tidur dibangunkan oleh notifikasi baru, sama seperti
     // pointer yang datang dekat panel.
     this._wake();
+    this._fxCelebrate();
     this._enqueue({src, n, rec});
 
     // Yang lebih urgent menyingkirkan yang sedang tampil; yang lama masuk

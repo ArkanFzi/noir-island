@@ -289,14 +289,6 @@ export class Stage {
     this._frames++;
 
     const t = (now - this._t0) / 1e6;
-    if (this._frames === 1 || this._frames === 30) {
-      try {
-        const [ok, tw, th] = this._effect.get_target_size();
-        log(`noir-island: fx frame=${this._frames} target=${ok ? `${tw}x${th}` : 'belum'} alloc=${this._widget.width}x${this._widget.height}`);
-      } catch (e) {
-        log(`noir-island: fx target gagal dibaca: ${e.message}`);
-      }
-    }
     this._setUniform('uTime', [t]);
     this._setUniform('uSize', [this._widget.width || 1, this._widget.height || 1]);
     this._setUniform('uEnergy', [this._energy]);
