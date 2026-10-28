@@ -86,6 +86,9 @@ const PROG_INSET = 11;
 const COVER_PX = 44;
 // Rev strip: 15 LED, jadi lebarnya ditentukan isi (15 x 10 + 14 x 2 + tepi),
 // bukan angka bulat yang kebetulan enak dilihat.
+// Slot ban 3D di kartu telemetri. 40 px adalah batasnya: lebih besar dari itu
+// barisnya memakan ruang teks CPU/RAM yang sudah sempit.
+const TYRE_PX = 40;
 const REV_W = 196;
 const REV_H = 26;
 // Suhu paket CPU yang dianggap mulai throttle. Di bawah ini strip tetap
@@ -234,6 +237,10 @@ export class Island {
     this._fx = null;
     this._rev = null;
     this._revPending = false;
+    this._tyre = null;
+    this._tyrePending = false;
+    this._tyreLoad = 0;
+    this._tyreSpin = 0;
     this._fxPending = false;
     this._fxProbe = false;
     this._fxPulseUntil = 0;
@@ -613,6 +620,11 @@ export class Island {
       this._destroyFx();
     else if (!this._fx && !this._fxPending && this._island)
       this._buildFx();
+    // Slot ban hanya punya arti kalau roda 3D-nya boleh dibangun. Di mode off
+    // bingkai kosong 40x40 di tengah kartu terbaca sebagai gambar yang gagal
+    // dimuat, jadi slotnya disembunyikan dan label suhu berdiri sendiri.
+    if (this._tyreSlot)
+      this._tyreSlot.visible = this._opt.fxMode === 'full';
     // Hold yang baru saja dipangkas boleh menjatuhkan kartu lebih awal; itu
     // pekerjaan _tick(), yang sudah berlari setiap 500 dtk.
     this._render();
@@ -1115,48 +1127,34 @@ export class Island {
     this._telemTile.add_child(this._gForceRing);
     this._telemTile.add_child(this._gForceDot);
 
+    // Slot ban: 40x40 tetap, walaupun roda 3D-nya belum dibangun. Tanpa
+    // placeholder, baris ini melebar sendiri saat roda muncul pertama kali dan
+    // seluruh kartu bergeser di depan mata user.
     this._telemTyresBox = new St.BoxLayout({
+      vertical: true,
       style_class: 'noir-island-tyre-box',
       y_align: Clutter.ActorAlign.CENTER,
     });
-    const colLeft = new St.BoxLayout({
-      vertical: true,
-      style_class: 'noir-island-tyre-axle',
-      y_align: Clutter.ActorAlign.CENTER,
+    this._tyreSlot = new St.Widget({
+      style_class: 'noir-island-tyre-slot',
+      layout_manager: new Clutter.BinLayout(),
+      x_align: Clutter.ActorAlign.CENTER,
     });
-    this._tyreFL = new St.Widget({
-      style_class: 'noir-island-tyre noir-island-tyre--opt',
-    });
-    this._tyreRL = new St.Widget({
-      style_class: 'noir-island-tyre noir-island-tyre--opt',
-    });
-    colLeft.add_child(this._tyreFL);
-    colLeft.add_child(this._tyreRL);
+    this._tyreSlot.set_size(TYRE_PX, TYRE_PX);
+    // _syncOpts() sudah jalan sebelum _buildIsland(), jadi nilai awal ini harus
+    // dipasang di sini — kalau hanya mengandalkan _syncOpts, slot kosong tetap
+    // tampil sampai user mengubah setelan.
+    this._tyreSlot.visible = this._opt.fxMode === 'full';
 
     this._tyreTempLabel = new St.Label({
       style_class: 'noir-island-tyre-label',
       text: '55°C',
-      y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.CENTER,
     });
     this._noEllipsis(this._tyreTempLabel);
 
-    const colRight = new St.BoxLayout({
-      vertical: true,
-      style_class: 'noir-island-tyre-axle',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._tyreFR = new St.Widget({
-      style_class: 'noir-island-tyre noir-island-tyre--opt',
-    });
-    this._tyreRR = new St.Widget({
-      style_class: 'noir-island-tyre noir-island-tyre--opt',
-    });
-    colRight.add_child(this._tyreFR);
-    colRight.add_child(this._tyreRR);
-
-    this._telemTyresBox.add_child(colLeft);
+    this._telemTyresBox.add_child(this._tyreSlot);
     this._telemTyresBox.add_child(this._tyreTempLabel);
-    this._telemTyresBox.add_child(colRight);
 
     const telemCol1 = new St.BoxLayout({
       vertical: true,
@@ -2161,6 +2159,7 @@ export class Island {
     // telemetri terbuka, jadi jalurnya dipisah dan tidak boleh ikut berhenti
     // saat tidak ada notifikasi.
     this._syncRev();
+    this._syncTyre();
 
     if (!this._fx)
       return;
@@ -2251,11 +2250,17 @@ export class Island {
       return;
     }
 
+    this._pushRev();
+    this._rev.setVisible(true);
+    this._placeRev();
+  }
+
+  _pushRev() {
+    if (!this._rev)
+      return;
     this._rev.setUniform('uRpm', (this._cpuUsage || 0) / 100);
     this._rev.setUniform('uHot', (this._cpuTemp ?? 0) >= REV_HOT_C ? 1 : 0);
     this._rev.setEnergy((this._cpuUsage || 0) / 100);
-    this._rev.setVisible(true);
-    this._placeRev();
   }
 
   _placeRev() {
@@ -2268,6 +2273,86 @@ export class Island {
     if (rv.x === x && rv.y === y)
       return;
     rv.set_position(x, y);
+  }
+
+  // ------------------------------------------------------------- ban 3D
+  //
+  // Roda hidup DI DALAM kartu (anak dari slot), bukan chrome. Karena itu dia
+  // tidak perlu ditempatkan sendiri: layout kartu yang mengurus posisinya, dan
+  // dia ikut tergeser bersama morph tanpa satu baris kode tambahan.
+  _buildTyre() {
+    if (this._tyre || this._tyrePending)
+      return;
+    if (this._opt.fxMode !== 'full')
+      return;
+
+    this._tyrePending = true;
+    const gen = this._fxGen;
+    Promise.all([
+      import('./src/fx/Stage.js'),
+      import('./src/fx/presets/tyre.js'),
+    ]).then(([{Stage}, {tyre: preset}]) => {
+      if (gen !== this._fxGen)
+        return;
+      this._tyrePending = false;
+      if (this._dead || this._tyre || !this._tyreSlot)
+        return;
+
+      const stage = new Stage({
+        id: preset.id,
+        width: TYRE_PX,
+        height: TYRE_PX,
+        preset,
+        fps: this._opt.fxFps,
+      });
+      if (!stage.ready) {
+        stage.destroy();
+        log('noir-island: ban 3D tidak tersedia di shell ini');
+        return;
+      }
+
+      // Sudut putar diintegrasikan per frame, bukan dihitung dari uTime:
+      // kecepatan yang berubah membuat sudut berbasis uTime melompat.
+      stage.onFrame = dt => {
+        this._tyreSpin = (this._tyreSpin + dt * (0.5 + this._tyreLoad * 9.0))
+          % (Math.PI * 2);
+        stage.setUniform('uSpin', this._tyreSpin);
+      };
+
+      this._tyre = stage;
+      this._tyreSlot.add_child(stage.widget);
+      this._pushTyre();
+      this._syncTyre();
+      log(`noir-island: ban 3D siap (${stage.backend})`);
+    }).catch(e => {
+      if (gen === this._fxGen)
+        this._tyrePending = false;
+      log(`noir-island: ban 3D dilewati: ${e.message}`);
+    });
+  }
+
+  _pushTyre() {
+    if (!this._tyre)
+      return;
+    // Inti tersibuk, bukan rata-rata: satu inti yang mentok adalah yang
+    // benar-benar menaikkan suhu paket.
+    const cores = this._cores;
+    const load = cores && cores.length
+      ? Math.max(...cores)
+      : (this._cpuUsage || 0);
+    this._tyreLoad = Math.min(1, load / 100);
+    this._tyre.setUniform('uLoad', this._tyreLoad);
+    this._tyre.setUniform('uTemp', this._cpuTemp ?? 0);
+  }
+
+  _syncTyre() {
+    if (!this._tyre) {
+      if (this._telemetryRow?.visible && !this._fullscreen)
+        this._buildTyre();
+      return;
+    }
+    const on = !!this._telemetryRow?.visible && !this._fullscreen && !this._stowed;
+    this._tyre.setVisible(on);
   }
 
   _destroyFx() {
@@ -2283,6 +2368,15 @@ export class Island {
       this._rev = null;
     }
     this._revPending = false;
+
+    if (this._tyre) {
+      // destroy() melepas widget dari slot sekaligus mematikan timer frame.
+      // Timer yang tertinggal di sini akan terus memanggil queue_repaint pada
+      // efek yang sudah dilepas.
+      this._tyre.destroy();
+      this._tyre = null;
+    }
+    this._tyrePending = false;
 
     if (!this._fx) {
       this._fxPending = false;
@@ -3980,24 +4074,11 @@ export class Island {
       else
         this._tyreTempLabel.remove_style_class_name('noir-island-tyre-label--est');
     }
-    const tyres = [
-      { widget: this._tyreFL, temp: baseTemp - 1 },
-      { widget: this._tyreFR, temp: baseTemp + 2 },
-      { widget: this._tyreRL, temp: baseTemp - 2 },
-      { widget: this._tyreRR, temp: baseTemp + 1 },
-    ];
-    for (const { widget, temp } of tyres) {
-      if (!widget) continue;
-      widget.remove_style_class_name('noir-island-tyre--cold');
-      widget.remove_style_class_name('noir-island-tyre--opt');
-      widget.remove_style_class_name('noir-island-tyre--hot');
-      if (temp < 48)
-        widget.add_style_class_name('noir-island-tyre--cold');
-      else if (temp <= 75)
-        widget.add_style_class_name('noir-island-tyre--opt');
-      else
-        widget.add_style_class_name('noir-island-tyre--hot');
-    }
+    // Data baru langsung didorong ke roda dan strip. Tanpa ini keduanya
+    // memakai sampel tick SEBELUMNYA, jadi LED bisa masih menyala di sebelah
+    // angka "ERS: 100%" — dua bacaan berbeda untuk satu keadaan yang sama.
+    this._pushTyre();
+    this._pushRev();
   }
 
   _fillTimer() {

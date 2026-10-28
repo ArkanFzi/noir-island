@@ -138,6 +138,11 @@ export class Stage {
     this._energy = 0;
     this._pulse = 0;
     this._tilt = 0;
+    // Callback per frame (dt detik, waktu total detik). Dipakai preset yang
+    // perlu mengintegrasikan nilai antar frame — sudut putar ban, misalnya.
+    // Di GLSL nilai seperti itu harus dihitung dari uTime, dan begitu
+    // kecepatannya berubah, sudutnya melompat karena uTime terus membesar.
+    this.onFrame = null;
 
     this._widget = new St.Widget({
       style_class: 'noir-island-fx',
@@ -299,6 +304,21 @@ export class Stage {
     this._frames++;
 
     const t = (now - this._t0) / 1e6;
+
+    if (this.onFrame) {
+      // dt dipangkas: setelah jeda panjang (layar mati, island disembunyikan)
+      // selisihnya bisa beberapa detik dan roda langsung berputar beberapa
+      // putaran dalam satu frame.
+      const dt = this._lastUs ? Math.min(0.25, (now - this._lastUs) / 1e6) : 0;
+      try {
+        this.onFrame(dt, t);
+      } catch (e) {
+        // Callback milik pemanggil; kegagalannya tidak boleh menghentikan
+        // driver frame.
+      }
+    }
+    this._lastUs = now;
+
     this._setUniform('uTime', [t]);
     this._setUniform('uSize', [this._widget.width || 1, this._widget.height || 1]);
     this._setUniform('uEnergy', [this._energy]);
