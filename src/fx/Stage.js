@@ -132,6 +132,9 @@ export class Stage {
     this._timeoutId = 0;
     this._t0 = 0;
     this._uniforms = new Map();
+    // Uniform milik preset (mis. uRpm di rev strip). Disimpan supaya nilainya
+    // bertahan walau frame berikutnya menimpa uniform standar.
+    this._params = new Map();
     this._energy = 0;
     this._pulse = 0;
     this._tilt = 0;
@@ -225,6 +228,13 @@ export class Stage {
     this._pulse = Math.min(1, Math.max(0, n));
   }
 
+  setUniform(name, value) {
+    const n = Number(value);
+    if (!Number.isFinite(n))
+      return;
+    this._params.set(name, n);
+  }
+
   setTilt(v) {
     const n = Number(v);
     if (!Number.isFinite(n))
@@ -297,6 +307,8 @@ export class Stage {
     this._setUniform('uPixelRatio', [
       St.ThemeContext.get_for_stage(global.stage).scale_factor || 1,
     ]);
+    for (const [name, value] of this._params)
+      this._setUniform(name, [value]);
 
     try {
       this._effect.queue_repaint();

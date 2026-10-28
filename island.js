@@ -84,6 +84,13 @@ const PROG_BAR_H = 3;
 // mencuat keluar siluet (St tidak punya clip-path/mask).
 const PROG_INSET = 11;
 const COVER_PX = 44;
+// Rev strip: 15 LED, jadi lebarnya ditentukan isi (15 x 10 + 14 x 2 + tepi),
+// bukan angka bulat yang kebetulan enak dilihat.
+const REV_W = 196;
+const REV_H = 26;
+// Suhu paket CPU yang dianggap mulai throttle. Di bawah ini strip tetap
+// berwarna zona tapi tidak berkedip.
+const REV_HOT_C = 90;
 
 const ANIM_MS = 260;
 const FADE_MS = 120;
@@ -225,6 +232,8 @@ export class Island {
     this._dead = false;
     // Efek 3D: null berarti tidak ada yang perlu digambar maupun dibongkar.
     this._fx = null;
+    this._rev = null;
+    this._revPending = false;
     this._fxPending = false;
     this._fxProbe = false;
     this._fxPulseUntil = 0;
@@ -2121,7 +2130,11 @@ export class Island {
     // membuat badge menumpuk di bawah pil dan kepalanya tertutup kartu.
     const w = this._fx.widget.width || 96;
     const x = Math.round(this._island.x + (this._island.width - w) / 2);
-    const y = Math.round(this._island.y + this._island.height + 8);
+    // Kalau strip sedang tampil, badge turun satu baris. Dua-duanya memakai
+    // titik yang sama di bawah kartu, dan menumpuknya membuat siluet kuda
+    // terpotong LED — terlihat seperti bug render, bukan seperti tumpang tindih.
+    const revH = this._rev?.widget.visible ? (this._rev.widget.height || REV_H) + 6 : 0;
+    const y = Math.round(this._island.y + this._island.height + 8 + revH);
     const fx = this._fx.widget;
     if (fx.x === x && fx.y === y)
       return;
@@ -2144,6 +2157,11 @@ export class Island {
   // Dipanggil dari _tick (500 ms), bukan dari jalur render: keputusan "boleh
   // menggambar" cukup diambil dua kali per detik, dan biayanya nol.
   _syncFx() {
+    // Strip tidak bergantung pada badge Cavallino: dia hidup selama kartu
+    // telemetri terbuka, jadi jalurnya dipisah dan tidak boleh ikut berhenti
+    // saat tidak ada notifikasi.
+    this._syncRev();
+
     if (!this._fx)
       return;
 
@@ -2170,8 +2188,102 @@ export class Island {
     this._fx.setEnergy((this._cpuUsage || 0) / 100);
   }
 
+  // ------------------------------------------------------------ rev strip
+  //
+  // Dibangun malas: impor modulnya baru terjadi saat kartu telemetri pertama
+  // kali dibuka, dan hanya di mode full. Di mode off/subtle tidak ada satu pun
+  // timer atau GLSL yang ikut dimuat.
+  _buildRev() {
+    if (this._rev || this._revPending)
+      return;
+    if (this._opt.fxMode !== 'full')
+      return;
+
+    this._revPending = true;
+    const gen = this._fxGen;
+    Promise.all([
+      import('./src/fx/Stage.js'),
+      import('./src/fx/presets/revstrip.js'),
+    ]).then(([{Stage}, {revstrip: preset}]) => {
+      if (gen !== this._fxGen)
+        return;
+      this._revPending = false;
+      if (this._dead || this._rev)
+        return;
+
+      const stage = new Stage({
+        id: preset.id,
+        width: REV_W,
+        height: REV_H,
+        preset,
+        fps: this._opt.fxFps,
+      });
+      if (!stage.ready) {
+        stage.destroy();
+        log('noir-island: rev strip tidak tersedia di shell ini');
+        return;
+      }
+
+      this._rev = stage;
+      Main.layoutManager.addChrome(stage.widget, {affectsInputRegion: false});
+      this._placeRev();
+      this._syncRev();
+      log(`noir-island: rev strip siap (${stage.backend})`);
+    }).catch(e => {
+      if (gen === this._fxGen)
+        this._revPending = false;
+      log(`noir-island: rev strip dilewati: ${e.message}`);
+    });
+  }
+
+  _syncRev() {
+    if (!this._rev) {
+      // Syarat bangun sama dengan syarat tampil: kalau tidak akan terlihat,
+      // tidak ada gunanya membangun timer 30 fps.
+      if (this._telemetryRow?.visible && !this._fullscreen)
+        this._buildRev();
+      return;
+    }
+
+    const on = !!this._telemetryRow?.visible && !this._fullscreen && !this._stowed;
+    if (!on) {
+      this._rev.setVisible(false);
+      return;
+    }
+
+    this._rev.setUniform('uRpm', (this._cpuUsage || 0) / 100);
+    this._rev.setUniform('uHot', (this._cpuTemp ?? 0) >= REV_HOT_C ? 1 : 0);
+    this._rev.setEnergy((this._cpuUsage || 0) / 100);
+    this._rev.setVisible(true);
+    this._placeRev();
+  }
+
+  _placeRev() {
+    if (!this._rev || !this._island)
+      return;
+    const w = this._rev.widget.width || REV_W;
+    const x = Math.round(this._island.x + (this._island.width - w) / 2);
+    const y = Math.round(this._island.y + this._island.height + 8);
+    const rv = this._rev.widget;
+    if (rv.x === x && rv.y === y)
+      return;
+    rv.set_position(x, y);
+  }
+
   _destroyFx() {
     this._fxGen++;
+
+    if (this._rev) {
+      try {
+        Main.layoutManager.removeChrome(this._rev.widget);
+      } catch (e) {
+        // Widget yang sudah tidak terdaftar bukan masalah saat pembongkaran.
+      }
+      this._rev.destroy();
+      this._rev = null;
+    }
+    this._revPending = false;
+
     if (!this._fx) {
       this._fxPending = false;
       return;
@@ -2552,6 +2664,10 @@ export class Island {
         this._island.set_size(curW, curH);
         this._island.set_position(curX, curY);
         this._syncHorizonRail(curW, curX);
+        // Strip ikut tumbuh bersama kartu. Kalau hanya mengandalkan tick,
+        // strip tergantung di posisi lama sampai setengah detik — persis
+        // selama morph, jadi terlihat lepas dari kartunya.
+        this._placeRev();
         const pw = Math.max(0, curW - 2 * PROG_INSET);
         this._progress.set_size(pw, PROGRESS_H);
         if (p >= 1) {
@@ -2559,6 +2675,7 @@ export class Island {
           this._island.set_size(w, h);
           this._island.set_position(x, y);
           this._syncHorizonRail(w, x);
+          this._placeRev();
           this._progress.set_size(this._progW, PROGRESS_H);
           return GLib.SOURCE_REMOVE;
         }
@@ -2568,6 +2685,7 @@ export class Island {
       this._island.set_size(w, h);
       this._island.set_position(x, y);
       this._syncHorizonRail(w, x);
+      this._placeRev();
       this._progress.set_size(this._progW, PROGRESS_H);
     }
 
