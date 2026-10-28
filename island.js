@@ -742,6 +742,7 @@ export class Island {
     // tetap BoxLayout biasa supaya geometri pill tidak berubah sedikit pun.
     this._pillRow = new St.Button({
       style_class: 'noir-island-pillbtn',
+      x_expand: true,
       y_expand: true,
       can_focus: false,
     });
@@ -798,17 +799,17 @@ export class Island {
     pill.add_child(this._pillText);
     pill.add_child(this._pillEq);
     pill.add_child(this._pillBadge);
-    island.add_child(this._pillRow);
 
-    // Semua kartu hidup di dalam satu BinLayout. Sebelumnya mereka anak
-    // langsung BoxLayout vertikal, jadi menampilkan dua kartu sekaligus (yang
-    // dibutuhkan transisi wipe) akan menumpuknya ke bawah dan terpotong.
+    // Semua baris (pill dan kartu) hidup di dalam satu BinLayout. Sebelumnya
+    // mereka anak langsung BoxLayout vertikal, jadi menampilkan dua kartu sekaligus
+    // (yang dibutuhkan transisi wipe) akan menumpuknya ke bawah dan terpotong.
     this._cardBox = new St.Widget({
       layout_manager: new Clutter.BinLayout(),
       x_expand: true,
       y_expand: true,
-      visible: false,
+      visible: true,
     });
+    this._cardBox.add_child(this._pillRow);
     island.add_child(this._cardBox);
 
     // Dock navigasi diangkat jadi satu footer bersama: dia TIDAK ikut ter-wipe,
@@ -2369,6 +2370,9 @@ export class Island {
     } else {
       this._cardBox.set_child_above_sibling(incoming, null);
     }
+
+    if (outgoing === this._pillRow)
+      this._endIntro();
 
     this._buildDrive();
     if (this._car && this._carLayer) {
@@ -3988,8 +3992,7 @@ export class Island {
       this._finishWipe();
 
     const card = level === 'card';
-    this._pillRow.visible = !card;
-    this._cardBox.visible = card;
+    this._cardBox.visible = true;
     this._dock.visible = card;
     this._syncDock(content);
 
@@ -4001,7 +4004,9 @@ export class Island {
       && prevCardContent !== 'notif'
       && (prevLevel !== 'card' || (prevCardContent && prevCardContent !== content));
     const outgoing = prevLevel === 'card' && prevCardContent !== content
-      ? prevCardRow : null;
+      ? prevCardRow
+      : (prevLevel === 'pill' && card ? this._pillRow : null);
+    this._pillRow.visible = !card || (wipe && outgoing === this._pillRow);
     this._mediaRow.visible = card && content === 'media';
     this._progress.visible = card && content === 'media';
     this._notifRow.visible = card && content === 'notif';
