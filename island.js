@@ -226,6 +226,8 @@ export class Island {
     // Efek 3D: null berarti tidak ada yang perlu digambar maupun dibongkar.
     this._fx = null;
     this._fxPending = false;
+    this._tiltX = 0;
+    this._tiltY = 0;
     this._players = new Map();
     this._pending = [];
     this._log = [];
@@ -349,6 +351,11 @@ export class Island {
 
     this._notifSettings = new Gio.Settings({
       schema_id: 'org.gnome.desktop.notifications',
+    });
+    // Sumber kebenaran "animasi boleh jalan". Dipakai efek 3D; dibaca sekali
+    // per enable supaya jalur hover tidak membuat objek Settings baru.
+    this._uiSettings = new Gio.Settings({
+      schema_id: 'org.gnome.desktop.interface',
     });
 
     this._buildIsland();
@@ -588,6 +595,11 @@ export class Island {
     island.set_size(PILL_W, PILL_H);
     island.set_clip_to_allocation(true);
     this._island = island;
+    // Poros 3D di tengah: tanpa ini rotasi berputar di sudut kiri-atas dan
+    // island tampak melompat, bukan miring. pivot_point_z hanya berpengaruh
+    // saat sudut tidak nol, jadi aman dipasang permanen.
+    island.set_pivot_point(0.5, 0.5);
+    island.set_pivot_point_z(120);
     island.connect('scroll-event', (actor, event) => {
       const dir = event.get_scroll_direction();
       let step = 0;
@@ -1955,6 +1967,62 @@ export class Island {
   // src/ hilang (mis. island.js disalin sendiri tanpa folder src), import
   // dinamis gagal dan island tetap jalan seperti biasa — itu sebabnya import
   // tidak ditaruh di kepala berkas.
+  //
+  // Kemiringan mengikuti pointer. Batasnya kecil dengan sengaja: di atas ~10
+  // derajat teks mulai sulit dibaca dan area klik bergeser terlalu jauh dari
+  // bentuk yang terlihat. Nilai 0 berarti tidak ada perubahan sama sekali.
+  _updateTilt(px, py) {
+    if (!this._island)
+      return;
+
+    const max = Math.max(0, Math.min(12, Number(this._opt.fxTilt) || 0));
+    // Dibaca dari Gio.Settings, bukan St.Settings: properti St melaporkan
+    // false di shell bertingkat walau kuncinya true, dan salah baca di sini
+    // berarti efek yang tidak pernah muncul tanpa pesan apa pun.
+    const anim = this._uiSettings?.get_boolean('enable-animations') ?? true;
+    const hidup = this._opt.fxMode !== 'off' && max > 0 && this._hoverOn &&
+      this._island.visible && !this._stowed && !this._fullscreen && anim;
+
+    let rx = 0;
+    let ry = 0;
+    if (hidup) {
+      const cx = this._island.x + this._island.width / 2;
+      const cy = this._island.y + this._island.height / 2;
+      const nx = Math.max(-1, Math.min(1,
+        (px - cx) / Math.max(1, this._island.width / 2)));
+      const ny = Math.max(-1, Math.min(1,
+        (py - cy) / Math.max(1, this._island.height / 2)));
+      // Sumbu x dibalik: pointer di bawah island harus membuat sisi atas
+      // menjauh, bukan mendekat.
+      ry = nx * max;
+      rx = -ny * max;
+    }
+
+    if (rx === this._tiltX && ry === this._tiltY)
+      return;
+    this._tiltX = rx;
+    this._tiltY = ry;
+
+    // Satu baris per sesi: cukup untuk membuktikan sudut benar-benar sampai ke
+    // actor tanpa membanjiri journal saat pointer bergerak.
+    if (!this._tiltLogged && (rx !== 0 || ry !== 0)) {
+      this._tiltLogged = true;
+      log(`noir-island: tilt ${rx.toFixed(1)} ${ry.toFixed(1)}`);
+    }
+
+    try {
+      this._island.ease({
+        rotation_angle_x: rx,
+        rotation_angle_y: ry,
+        duration: 180,
+        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      });
+    } catch (e) {
+      // Versi shell yang tidak punya properti rotasi bukan alasan mematikan
+      // island; efeknya cuma tidak terlihat.
+    }
+  }
+
   _buildFx() {
     if (this._fx || this._fxPending)
       return;
@@ -2164,6 +2232,7 @@ export class Island {
       return;
     const [x, y] = global.get_pointer();
     const now = monoMs();
+    this._updateTilt(x, y);
     if (this._lastPointerTime > 0 && now > this._lastPointerTime) {
       const dt = (now - this._lastPointerTime) / 1000;
       if (dt > 0.05) {
