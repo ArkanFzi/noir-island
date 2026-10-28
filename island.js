@@ -605,14 +605,16 @@ export class Island {
       this._railRight.destroy();
       this._railRight = null;
     }
+    // Efek 3D dibongkar SEBELUM island. Island adalah induk dari widget ban
+    // dan mobil, jadi kalau island di-destroy lebih dulu, stage 3D memanggil
+    // remove_effect/destroy pada widget yang sudah dilepas C dan shell
+    // mencetak "has been already disposed" setiap extension dimatikan.
+    this._destroyFx();
     if (this._island) {
       Main.layoutManager.removeChrome(this._island);
       this._island.destroy();
       this._island = null;
     }
-    // Efek 3D dibongkar sebelum island: widget-nya actor chrome terpisah, dan
-    // timeline-nya tidak boleh hidup sedetik pun setelah extension mati.
-    this._destroyFx();
     this._state = null;
     this._level = null;
     this._shape = '';
