@@ -19,6 +19,13 @@ BUILD="$ROOT/builds/build-$(date +%Y%m%d-%H%M%S)"
 
 mkdir -p "$BUILD"
 install -m 0644 "$SRC/island.js" "$BUILD/island.js"
+# Modul 3D (src/) dimuat lewat import relatif dari island.js, jadi folder build
+# harus punya salinannya sendiri. Kalau tidak, setiap iterasi berakhir dengan
+# "module not found" dan satu-satunya jalan keluar adalah logout.
+if [[ -d "$SRC/src" ]]; then
+  rm -rf "$BUILD/src"
+  cp -a "$SRC/src" "$BUILD/src"
+fi
 # Aset yang dibaca lewat this._dir selalu dari folder terpasang, bukan build.
 printf '%s' "$BUILD" > "$ROOT/CURRENT"
 

@@ -15,7 +15,7 @@ rm -f "$ZIP"
 cd "$SRC"
 zip -q -r "$ZIP" \
   metadata.json extension.js island.js stylesheet.css \
-  schemas/*.gschema.xml sounds/*.oga \
+  schemas/*.gschema.xml sounds/*.oga src \
   -x '*.compiled'
 
 echo "zip: $ZIP ($(du -h "$ZIP" | cut -f1))"

@@ -946,3 +946,11 @@
 .noir-island-ignite-btn:active {
   background-color: #9e1b11;
 }
+
+/* Permukaan efek 3D. Warnanya nyaris transparan, bukan transparan penuh:
+   Clutter melewati actor yang tidak melukis apa pun, dan efek shader hanya
+   berjalan kalau ada target yang dilukis. 0.004 cukup untuk memaksa paint
+   tanpa terlihat mata. */
+.noir-island-fx {
+  background-color: rgba(0, 0, 0, 0.004);
+}

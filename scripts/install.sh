@@ -41,6 +41,14 @@ fi
 for f in extension.js island.js metadata.json stylesheet.css; do
   run install -m 0644 "$SRC/$f" "$DEST/$f"
 done
+if [[ -d "$SRC/src" ]]; then
+  if (( DRY )); then
+    say "  [dry] cp -a $SRC/src $DEST/src"
+  else
+    rm -rf "$DEST/src"
+    cp -a "$SRC/src" "$DEST/src"
+  fi
+fi
 run install -m 0644 "$SRC/schemas/org.gnome.shell.extensions.noir-island.gschema.xml" \
   "$DEST/schemas/"
 run install -m 0644 "$SRC"/sounds/*.oga "$DEST/sounds/"

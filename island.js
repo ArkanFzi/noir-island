@@ -114,6 +114,10 @@ const OPT = {
   'ambient-agenda': 'ambientAgenda',
   'ambient-weather': 'ambientWeather',
   'command-repo-path': 'commandRepoPath',
+  'fx-mode': 'fxMode',
+  'fx-fps': 'fxFps',
+  'fx-tilt': 'fxTilt',
+  'fx-probe': 'fxProbe',
 };
 // Hover dibaca lewat polling global.get_pointer(), bukan captured-event MOTION
 // (di X11 tidak terkirim ke stage saat klien memegang pointer grab, jadi mati
@@ -219,6 +223,9 @@ export class Island {
     // Sakel mati. Hanya disable() yang menaikkannya, dan begitu naik, tidak ada
     // jalur lagi — termasuk re-entri dari shell — yang boleh menulis bannerBlocked.
     this._dead = false;
+    // Efek 3D: null berarti tidak ada yang perlu digambar maupun dibongkar.
+    this._fx = null;
+    this._fxPending = false;
     this._players = new Map();
     this._pending = [];
     this._log = [];
@@ -345,6 +352,7 @@ export class Island {
     });
 
     this._buildIsland();
+    this._buildFx();
     Main.layoutManager.addChrome(this._island, {affectsInputRegion: false});
     this._active = false;
     this._island.visible = false;
@@ -542,6 +550,9 @@ export class Island {
       this._island.destroy();
       this._island = null;
     }
+    // Efek 3D dibongkar sebelum island: widget-nya actor chrome terpisah, dan
+    // timeline-nya tidak boleh hidup sedetik pun setelah extension mati.
+    this._destroyFx();
     this._state = null;
     this._level = null;
     this._shape = '';
@@ -1936,6 +1947,86 @@ export class Island {
       Math.round(this._clockCenter() - w / 2),
       Math.round(mon.y + (Main.panel.height || 0)),
     ];
+  }
+
+  // ---------------------------------------------------------------- efek 3D
+  //
+  // Semua jalur di sini bersifat opsional dan tidak boleh melempar. Kalau modul
+  // src/ hilang (mis. island.js disalin sendiri tanpa folder src), import
+  // dinamis gagal dan island tetap jalan seperti biasa — itu sebabnya import
+  // tidak ditaruh di kepala berkas.
+  _buildFx() {
+    if (this._fx || this._fxPending)
+      return;
+    // Sampai preset pertama matang, satu-satunya jalan menyalakan efek adalah
+    // kunci debug. fx-mode dibaca di _syncFx() untuk fase berikutnya.
+    if (this._opt.fxProbe !== true)
+      return;
+
+    this._fxPending = true;
+    Promise.all([
+      import('./src/fx/Stage.js'),
+      import('./src/fx/presets/probe.js'),
+    ]).then(([{Stage}, {probe}]) => {
+      this._fxPending = false;
+      if (this._dead || this._fx)
+        return;
+
+      const stage = new Stage({
+        id: 'probe',
+        width: 96,
+        height: 96,
+        preset: probe,
+        fps: this._opt.fxFps,
+      });
+      if (!stage.ready) {
+        stage.destroy();
+        log('noir-island: fx tidak tersedia di shell ini');
+        return;
+      }
+
+      this._fx = stage;
+      Main.layoutManager.addChrome(stage.widget, {affectsInputRegion: false});
+      const mon = this._monitor();
+      if (mon) {
+        stage.widget.set_position(
+          mon.x + Math.round((mon.width - 96) / 2),
+          mon.y + 160);
+      }
+      stage.setVisible(true);
+      log(`noir-island: fx siap (${stage.backend})`);
+    }).catch(e => {
+      this._fxPending = false;
+      log(`noir-island: fx dilewati: ${e.message}`);
+    });
+  }
+
+  // Dipanggil dari _tick (500 ms), bukan dari jalur render: keputusan "boleh
+  // menggambar" cukup diambil dua kali per detik, dan biayanya nol.
+  _syncFx() {
+    if (!this._fx)
+      return;
+    // Pola uji sengaja melewati guard: gunanya memang untuk membuktikan shader
+    // melukis, dan island yang sedang tidur tidak akan pernah melukis apa pun.
+    const visible = this._opt.fxProbe === true
+      ? true
+      : !!this._island?.visible && !this._stowed && !this._fullscreen;
+    this._fx.setVisible(visible);
+    if (visible)
+      this._fx.setEnergy((this._cpuUsage || 0) / 100);
+  }
+
+  _destroyFx() {
+    if (!this._fx)
+      return;
+    try {
+      Main.layoutManager.removeChrome(this._fx.widget);
+    } catch (e) {
+      // Widget yang sudah tidak terdaftar bukan masalah saat pembongkaran.
+    }
+    this._fx.destroy();
+    this._fx = null;
+    this._fxPending = false;
   }
 
   _place() {
@@ -4673,6 +4764,7 @@ export class Island {
     // blok kita bisa hilang tanpa ada kejadian yang memberi tahu island. Tick
     // 500 dtk adalah cara termurah untuk tidak pernah kalah balapan dengan shell.
     this._syncBannerBlock();
+    this._syncFx();
     if (++this._scanEvery >= SCAN_TICKS) {
       this._scanEvery = 0;
       this._scan();

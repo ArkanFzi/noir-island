@@ -12,7 +12,7 @@ ok()   { printf '  ok   %s\n' "$*"; }
 bad()  { printf '  FAIL %s\n' "$*"; FAIL=1; }
 
 echo "[1/6] sintaks JavaScript"
-for f in island.js extension.js; do
+for f in island.js extension.js $(find src -name '*.js' 2>/dev/null | sort); do
   cp "$f" "/tmp/check-$$.mjs"
   if node --check "/tmp/check-$$.mjs"; then ok "$f"; else bad "$f"; fi
   rm -f "/tmp/check-$$.mjs"
