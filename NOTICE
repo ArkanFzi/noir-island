@@ -1,0 +1,34 @@
+Kredit dan aset pihak ketiga
+============================
+
+Kode, stylesheet, dan berkas suara di repo ini karya sendiri (MIT). Yang tidak
+didistribusikan tetapi dipakai:
+
+1. Font Inter — https://rsms.me/inter/ — SIL Open Font License 1.1.
+   Dipakai lewat `font-family: Inter` di stylesheet. Tidak dibundel; kalau tidak
+   terpasang, GNOME Shell memakai font default.
+
+2. Font Titillium Web — https://fonts.google.com/specimen/Titillium+Web —
+   SIL Open Font License 1.1. Dipakai untuk angka (pill, jam, telemetri).
+
+3. Font Hack — SIL OFL. Hanya relevan kalau dipasang di sistem; stylesheet ini
+   tidak mewajibkannya.
+
+Layanan data:
+
+4. Lirik — https://lrclib.net — permintaan `GET /api/get` dengan User-Agent
+   `noir-island/1.0`. Tidak ada lirik yang disimpan ke disk; cache hanya di
+   memori selama sesi.
+
+5. Cuaca — MET Norway (met.no) lewat libgweather 4 (`GWeather.Provider.MET_NO`).
+   Data met.no tunduk pada ketentuan MET Norway. Tidak ada API key.
+
+6. Berkas suara — `sounds/radio-lights.oga` dan `sounds/radio-box.oga` dibuat
+   sendiri dengan `ffmpeg` (generator: `assets/sounds/gen-radio.py` di repo
+   ferrari-ubuntu). MIT, sama dengan repo ini.
+
+Merek dagang:
+
+7. Ferrari, Scuderia Ferrari, Rosso Corsa, Pirelli, DRS, ERS, Manettino, dan
+   istilah F1 lain adalah merek dagang pihak lain. Proyek ini adalah karya
+   antarmuka yang terinspirasi; tidak ada afiliasi, sponsor, atau dukungan.

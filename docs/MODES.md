@@ -1,0 +1,76 @@
+# 10 mode Manettino
+
+Mode diganti dengan: klik ikon di dock kartu, scroll mouse di atas island, atau
+scroll di atas Horizon Rail. Scroll memutar daftar secara melingkar dan
+memainkan SFX klik. Tidak ada mode yang punya timer sendiri — semuanya memakai
+tick 500 ms yang sama.
+
+| # | Mode | Ikon | Isi | Aksi |
+|---|---|---|---|---|
+| 1 | **Media** | `audio-x-generic` | cover, judul/artis/album, strip lirik, waktu, progress | play/pause, prev/next, seek (klik rel), hover = preview waktu, scroll cover = volume ±5%, klik cover = `Raise` |
+| 2 | **Telemetry** | `utilities-system-monitor` | G-force ring, 4 ban, CPU/RAM, ERS, network | tidak ada (read-only) |
+| 3 | **Timer** | `preferences-system-time` | Pomodoro 25:00 atau stopwatch | MODE, RESET, play/pause |
+| 4 | **Radar** | `find-location` | sampai 4 jendela di workspace aktif | klik mobil = `win.activate()` |
+| 5 | **Drop** | `folder-download` | shelf berkas | DOWNLOADS (buka folder), BERSIHKAN |
+| 6 | **Clipboard** | `edit-copy` | 5 teks terakhir, swatch kalau HEX | SALIN, HAPUS |
+| 7 | **Command** | `utilities-terminal` | output perintah terakhir | GIT, IP, PW-RST |
+| 8 | **Radio** | `audio-input-microphone` | aplikasi perekam + durasi | MUTE/UNMUTE |
+| 9 | **Ignition** | `security-high` | status power unit | START ENGINE / PIT STOP |
+| 10 | **Weather** | `weather-clear` | kota, kondisi, suhu, rentang, 4 slot per jam | tidak ada (read-only) |
+
+## Catatan per mode
+
+### Media
+Satu-satunya mode yang juga muncul tanpa dibuka: pil now-playing. Tata letaknya
+3 tier — header (cover + teks + kontrol), strip lirik selebar kartu, lalu dock
+navigasi di tengah. Lirik dari lrclib.net; kalau tidak ada, baris menampilkan
+status instrumental atau kosong. Equalizer dan rev-light adalah animasi dari
+posisi putar, bukan analisis audio.
+
+### Telemetry
+Empat ban membaca **satu** sensor suhu CPU dengan offset tetap
+(FL −1, FR +2, RL −2, RR +1). G-Force diturunkan dari kecepatan pointer, ERS
+dari `100 − CPU%`. Lihat `docs/ARCHITECTURE.md` §12 untuk daftar angka yang asli
+dan yang dekoratif.
+
+### Timer
+Pomodoro menghitung mundur 25 menit dan menampilkan `PIT STOP REQUIRED` di nol.
+Stopwatch menampilkan `mm:ss.d`. Waktu memakai `GLib.get_monotonic_time()`,
+jadi tidak terpengaruh perubahan jam sistem. Timer tidak bertahan setelah
+logout.
+
+### Radar
+Daftar jendela diambil dari `global.workspace_manager.get_active_workspace()`,
+disaring `is_skip_taskbar()`. Nama dipotong 8 karakter dari `WM_CLASS`.
+Tombol dibuat ulang setiap tick selama kartu terlihat (lihat roadmap).
+
+### Drop
+**Belum berfungsi.** `_droppedFiles` tidak pernah diisi karena tidak ada handler
+`drag-*`. Kartu menampilkan teks kosong dan tombol yang membuka folder Downloads.
+Ini kandidat pertama untuk diimplementasikan atau dihapus.
+
+### Clipboard
+Membaca clipboard sistem setiap tick 500 ms (bahkan saat kartu tertutup),
+menyimpan maksimal 5 teks unik di memori. Tidak ditulis ke disk. `HAPUS`
+mengosongkan clipboard sistem juga.
+
+### Command
+Tiga perintah: `git -C <command-repo-path> status -s`, `hostname -I`, dan
+`systemctl --user restart pipewire-pulse`. Semua async; hasil yang datang
+setelah extension dimatikan dibuang. Isi `command-repo-path` lewat:
+
+```bash
+gsettings set org.gnome.shell.extensions.noir-island command-repo-path "$HOME/proyek"
+```
+
+### Radio
+Memakai Gvc untuk mengetahui aplikasi mana yang sedang merekam, plus durasi
+tampil. Tombol MUTE membisukan **source** default mixer, bukan aplikasi tertentu.
+
+### Ignition
+Sakelar kosmetik: mengubah teks dan memainkan SFX `audio-volume-change`. Tidak
+menyentuh daya, CPU governor, atau profil performa.
+
+### Weather
+GWeather 4 + MET_NO. Butuh `weather-location` berisi `"lat,lon"`; kosong berarti
+nol koneksi jaringan. Empat slot per jam diambil dari ramalan `Info`.

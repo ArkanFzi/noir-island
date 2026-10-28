@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.noir-island"
+          path="/org/gnome/shell/extensions/noir-island/">
+
+    <key name="persistent-pill" type="b">
+      <default>true</default>
+      <summary>Pill island selalu terlihat</summary>
+      <description>Selama ada trek (termasuk yang dijeda) atau notifikasi yang
+        mengantre, pill tetap duduk di bawah panel sehingga tombol transport bisa
+        diklik kapan pun. Mati = pill hanya muncul saat pointer di band hover.</description>
+    </key>
+
+    <key name="show-when-paused" type="b">
+      <default>true</default>
+      <summary>Trek jeda boleh tampil</summary>
+      <description>Izinkan status Paused sebagai isi media. Mati = island hanya
+        bangun saat ada yang benar-benar diputar.</description>
+    </key>
+
+    <key name="hold-normal-ms" type="i">
+      <range min="1000" max="120000"/>
+      <default>15000</default>
+      <summary>Masa tampil notifikasi urgensi normal</summary>
+      <description>Lamanya kartu notifikasi urgensi rendah/normal boleh tampil
+        sebelum kembali ke state sebelumnya.</description>
+    </key>
+
+    <key name="hold-high-ms" type="i">
+      <range min="1000" max="300000"/>
+      <default>20000</default>
+      <summary>Masa tampil notifikasi urgensi tinggi</summary>
+      <description>Lamanya kartu notifikasi urgensi tinggi boleh tampil.</description>
+    </key>
+
+    <key name="hold-critical-ms" type="i">
+      <range min="1000" max="600000"/>
+      <default>45000</default>
+      <summary>Masa tampil notifikasi urgensi kritis</summary>
+      <description>Batas nyata untuk notifikasi yang menurut freedesktop tidak
+        kedaluwarsa, supaya island tidak jadi sandera satu kartu.</description>
+    </key>
+
+    <key name="hold-hover-extra-ms" type="i">
+      <range min="0" max="300000"/>
+      <default>30000</default>
+      <summary>Bonus masa tampil selama pointer di atas kartu</summary>
+      <description>Tambahan waktu di atas hold saat pointer berdiri di atas
+        island; kartu dianggap masih dibaca. Nol = pointer tidak menahan apa pun.</description>
+    </key>
+
+    <key name="peek-ms" type="i">
+      <range min="0" max="30000"/>
+      <default>3000</default>
+      <summary>Lamanya pengumuman peek</summary>
+      <description>Selama ini island melebar penuh setelah isi baru tiba, lalu
+        mundur sendiri ke pill.</description>
+    </key>
+
+    <key name="idle-hide-ms" type="i">
+      <range min="0" max="300000"/>
+      <default>6000</default>
+      <summary>Tidur setelah island dibiarkan</summary>
+      <description>Tanpa aksi pointer selama ini, island menutup total — pill
+        media ikut tidur, dan hanya pointer yang datang dekat panel atau
+        notifikasi baru yang membangunkannya lagi. Nol = island tidak pernah
+        tidur selama ada trek.</description>
+    </key>
+    <key name="ambient-clock" type="b">
+      <default>false</default>
+      <summary>Jam boleh mengisi slot ambient</summary>
+      <description>Slot ambient adalah isi pil saat tidak ada notifikasi dan tidak
+        ada trek. Secara historis slot ini diisi jam dan tanggal — persis angka
+        yang sudah duduk 30 px di atasnya di panel — jadi defaultnya mati: pil
+        yang tidak punya apa-apa untuk dikatakan hanya menampilkan titik rosso.
+        Nyalakan kalau island memang dipakai sebagai jam kedua.</description>
+    </key>
+    <key name="ambient-mic" type="b">
+      <default>true</default>
+      <summary>Mikrofon yang sedang dipakai boleh membunyikan pil</summary>
+      <description>Satu-satunya penyedia ambient yang boleh membangunkan island:
+        ada yang merekam adalah keadaan yang harus diketahui, bukan konten yang
+        dipilih user untuk dilihat. Yang ditampilkan bukan hanya "ada yang
+        merekam" — dot privacy di kanan atas sudah bilang begitu — tapi aplikasi
+        mana. Mati = pil tidak pernah bicara soal mikrofon.</description>
+    </key>
+    <key name="ambient-agenda" type="b">
+      <default>true</default>
+      <summary>Agenda terdekat boleh mengisi slot ambient</summary>
+      <description>Pil menampilkan acara pertama yang belum lewat dari kalender
+        Evolution Data Server, misalnya "14:30 Rapat" atau "BSK 07:00 Senam".
+        Berbeda dengan mikrofon, agenda tidak pernah membangunkan island: dia
+        hanya bicara saat pil sudah bangun karena pointer, notifikasi, atau trek.
+        Kalender kosong = tidak ada yang dikatakan. Mati = pil diam soal
+        agenda.</description>
+    </key>
+    <key name="ambient-weather" type="b">
+      <default>true</default>
+      <summary>Cuaca boleh mengisi slot ambient</summary>
+      <description>Pil menampilkan suhu dan kondisi sekarang untuk lokasi di
+        kunci weather-location, misalnya "26° Light rain". Sumbernya GWeather
+        dengan provider Meteorological Institute Norway (met.no) — satu-satunya
+        yang menjawab tanpa API key. Sama seperti agenda, cuaca tidak pernah
+        membangunkan island. Sakelar ini tidak mengirim permintaan jaringan apa
+        pun selama weather-location masih kosong.</description>
+    </key>
+    <key name="weather-location" type="s">
+      <default>''</default>
+      <summary>Lokasi cuaca: "lat,lon"</summary>
+      <description>Koordinat titik desimal, dipisah koma, contoh Jakarta
+        "-6.2,106.8". Kota terdekat yang dipakai (find_nearest_city), jadi
+        koordinat yang agak meleset tetap mendarat di kota yang benar. Kosong
+        berarti tenant cuaca tidak pernah dibangun: nol koneksi, nol timer, nol
+        biaya. Nilai ini berubah memicu ulang tenant, termasuk membuang data
+        lama. Tidak ada alamat atau nama kota di sini karena libgweather tidak
+        punya pencarian nama tanpa jaringan.</description>
+    </key>
+    <key name="command-repo-path" type="s">
+      <default>''</default>
+      <summary>Folder repo untuk tombol GIT di kartu Command</summary>
+      <description>Path absolut ke repo git yang diperiksa `git status -s` saat
+        tombol GIT ditekan di kartu Command Terminal. Kosong = tombol hanya
+        menampilkan petunjuk, tidak menjalankan git. Dulu nilainya dipatok ke
+        ~/ferrari-ubuntu di dalam kode, jadi extension ini tidak bisa dipakai di
+        mesin lain tanpa hasil yang salah.</description>
+    </key>
+  </schema>
+</schemalist>

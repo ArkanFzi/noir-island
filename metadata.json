@@ -1,0 +1,11 @@
+{
+  "uuid": "noir-island@arkan",
+  "name": "Noir Island",
+  "description": "Dynamic island di tengah atas panel: pil now-playing MPRIS dengan lirik tersinkron, kartu notifikasi yang menggantikan banner shell, telemetri CPU/RAM/network dengan 4-tire heatmap, lap timer, workspace radar, clipboard stack, drop shelf, command bar, team radio, dan ignition switch. Prioritas NOTIF > MEDIA > AMBIENT > IDLE; island tidur saat dibiarkan, tidak naik saat fullscreen atau jangan-ganggu. Semua perilaku diatur lewat gsettings.",
+  "url": "https://github.com/ArkanFzi/noir-island",
+  "settings-schema": "org.gnome.shell.extensions.noir-island",
+  "shell-version": [
+    "46"
+  ],
+  "version": 1
+}
