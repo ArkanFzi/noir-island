@@ -84,11 +84,24 @@ const PROG_BAR_H = 3;
 // mencuat keluar siluet (St tidak punya clip-path/mask).
 const PROG_INSET = 11;
 const COVER_PX = 44;
-// Rev strip: 15 LED, jadi lebarnya ditentukan isi (15 x 10 + 14 x 2 + tepi),
-// bukan angka bulat yang kebetulan enak dilihat.
+// Intro mobil F1 di slot jam. Lebarnya disamakan dengan lebar jam
+// ("G1 · 16:31") supaya judul trek di sebelahnya tidak bergeser sedikit pun
+// saat mobil menggantikannya.
+const F1_W = 62;
+const F1_H = 26;
+// Lama intro dan jarak minimum antar-intro. Tanpa jarak minimum, hover yang
+// keluar-masuk akan memutar ulang intro setiap kali — dan yang tadinya intro
+// berubah jadi kedipan.
+// 1,5 dtk: ~0,5 dtk untuk bangun + ~0,55 dtk geser + ~0,45 dtk parkir.
+// Versi 0,9 dtk membuat mobil nyaris tidak pernah terlihat diam.
+const INTRO_MS = 1500;
+const INTRO_GAP_MS = 8000;
+
 // Slot ban 3D di kartu telemetri. 40 px adalah batasnya: lebih besar dari itu
 // barisnya memakan ruang teks CPU/RAM yang sudah sempit.
 const TYRE_PX = 40;
+// Rev strip: 15 LED, jadi lebarnya ditentukan isi (15 x 10 + 14 x 2 + tepi),
+// bukan angka bulat yang kebetulan enak dilihat.
 const REV_W = 196;
 const REV_H = 26;
 // Suhu paket CPU yang dianggap mulai throttle. Di bawah ini strip tetap
@@ -126,7 +139,6 @@ const OPT = {
   'command-repo-path': 'commandRepoPath',
   'fx-mode': 'fxMode',
   'fx-fps': 'fxFps',
-  'fx-tilt': 'fxTilt',
   'fx-probe': 'fxProbe',
 };
 // Hover dibaca lewat polling global.get_pointer(), bukan captured-event MOTION
@@ -241,6 +253,11 @@ export class Island {
     this._tyrePending = false;
     this._tyreLoad = 0;
     this._tyreSpin = 0;
+    this._f1 = null;
+    this._f1Pending = false;
+    this._introAt = 0;
+    this._introUntil = 0;
+    this._introTimer = 0;
     this._fxPending = false;
     this._fxProbe = false;
     this._fxPulseUntil = 0;
@@ -249,8 +266,6 @@ export class Island {
     // mendarat — persis kebalikan dari gunanya kill-switch.
     this._fxGen = 0;
     this._pomoDone = false;
-    this._tiltX = 0;
-    this._tiltY = 0;
     this._players = new Map();
     this._pending = [];
     this._log = [];
@@ -465,6 +480,7 @@ export class Island {
       this._pollHover();
       return GLib.SOURCE_CONTINUE;
     });
+    this._buildF1();
     this._render();
     log('noir-island: aktif');
   }
@@ -497,6 +513,9 @@ export class Island {
     if (this._rampId)
       GLib.source_remove(this._rampId);
     this._rampId = 0;
+    if (this._introTimer)
+      GLib.source_remove(this._introTimer);
+    this._introTimer = 0;
     this._ramps?.clear();
 
     for (const [obj, id] of this._pairs)
@@ -624,7 +643,13 @@ export class Island {
     // bingkai kosong 40x40 di tengah kartu terbaca sebagai gambar yang gagal
     // dimuat, jadi slotnya disembunyikan dan label suhu berdiri sendiri.
     if (this._tyreSlot)
-      this._tyreSlot.visible = this._opt.fxMode === 'full';
+      this._tyreSlot.visible = this._opt.fxMode !== 'off';
+    // Intro mobil hanya untuk mode full: di subtle jamnya tidak pernah
+    // diganggu, karena subtle memang hanya untuk objek di dalam kartu.
+    if (this._opt.fxMode === 'full')
+      this._buildF1();
+    else
+      this._endIntro();
     // Hold yang baru saja dipangkas boleh menjatuhkan kartu lebih awal; itu
     // pekerjaan _tick(), yang sudah berlari setiap 500 dtk.
     this._render();
@@ -694,6 +719,16 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._noEllipsis(this._pillKicker);
+    this._pillKicker.x_align = Clutter.ActorAlign.START;
+    // Jam dan mobil F1 menempati kotak yang sama: intro menggantikan jam,
+    // bukan menambah kolom. BinLayout memakai anak yang paling lebar, jadi
+    // lebar kotak tidak berubah saat keduanya bergantian.
+    this._pillCarBox = new St.Widget({
+      style_class: 'noir-island-pillcar',
+      layout_manager: new Clutter.BinLayout(),
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._pillCarBox.add_child(this._pillKicker);
     this._pillText = this._label('noir-island-line');
     this._pillBadge = new St.Label({
       style_class: 'noir-island-badge',
@@ -716,7 +751,7 @@ export class Island {
       this._pillEq.add_child(bar);
     }
     pill.add_child(this._dot);
-    pill.add_child(this._pillKicker);
+    pill.add_child(this._pillCarBox);
     pill.add_child(this._hairline());
     pill.add_child(this._pillText);
     pill.add_child(this._pillEq);
@@ -1144,7 +1179,7 @@ export class Island {
     // _syncOpts() sudah jalan sebelum _buildIsland(), jadi nilai awal ini harus
     // dipasang di sini — kalau hanya mengandalkan _syncOpts, slot kosong tetap
     // tampil sampai user mengubah setelan.
-    this._tyreSlot.visible = this._opt.fxMode === 'full';
+    this._tyreSlot.visible = this._opt.fxMode !== 'off';
 
     this._tyreTempLabel = new St.Label({
       style_class: 'noir-island-tyre-label',
@@ -2000,68 +2035,19 @@ export class Island {
   // dinamis gagal dan island tetap jalan seperti biasa — itu sebabnya import
   // tidak ditaruh di kepala berkas.
   //
-  // Kemiringan mengikuti pointer. Batasnya kecil dengan sengaja: di atas ~10
-  // derajat teks mulai sulit dibaca dan area klik bergeser terlalu jauh dari
-  // bentuk yang terlihat. Nilai 0 berarti tidak ada perubahan sama sekali.
-  _updateTilt(px, py) {
-    if (!this._island)
-      return;
-
-    const max = Math.max(0, Math.min(12, Number(this._opt.fxTilt) || 0));
-    // Dibaca dari Gio.Settings, bukan St.Settings: properti St melaporkan
-    // false di shell bertingkat walau kuncinya true, dan salah baca di sini
-    // berarti efek yang tidak pernah muncul tanpa pesan apa pun.
-    const anim = this._uiSettings?.get_boolean('enable-animations') ?? true;
-    const hidup = this._opt.fxMode !== 'off' && max > 0 && this._hoverOn &&
-      this._island.visible && !this._stowed && !this._fullscreen && anim;
-
-    let rx = 0;
-    let ry = 0;
-    if (hidup) {
-      const cx = this._island.x + this._island.width / 2;
-      const cy = this._island.y + this._island.height / 2;
-      const nx = Math.max(-1, Math.min(1,
-        (px - cx) / Math.max(1, this._island.width / 2)));
-      const ny = Math.max(-1, Math.min(1,
-        (py - cy) / Math.max(1, this._island.height / 2)));
-      // Sumbu x dibalik: pointer di bawah island harus membuat sisi atas
-      // menjauh, bukan mendekat.
-      ry = nx * max;
-      rx = -ny * max;
-    }
-
-    if (rx === this._tiltX && ry === this._tiltY)
-      return;
-    this._tiltX = rx;
-    this._tiltY = ry;
-
-    // Satu baris per sesi: cukup untuk membuktikan sudut benar-benar sampai ke
-    // actor tanpa membanjiri journal saat pointer bergerak.
-    if (!this._tiltLogged && (rx !== 0 || ry !== 0)) {
-      this._tiltLogged = true;
-      log(`noir-island: tilt ${rx.toFixed(1)} ${ry.toFixed(1)}`);
-    }
-
-    try {
-      this._island.ease({
-        rotation_angle_x: rx,
-        rotation_angle_y: ry,
-        duration: 180,
-        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-      });
-    } catch (e) {
-      // Versi shell yang tidak punya properti rotasi bukan alasan mematikan
-      // island; efeknya cuma tidak terlihat.
-    }
-  }
+  // Catatan: kartu island TIDAK pernah dimiringkan. Percobaan pertama
+  // memiringkan seluruh actor mengikuti pointer, dan hasilnya teks kartu ikut
+  // berputar — objek 3D-nya yang harus bergerak, bukan wadah yang memuat teks.
+  // Semua efek sekarang hidup di dalam kartu (ban) atau di slot jam (intro
+  // mobil), jadi tidak ada satu baris pun di sini yang menyentuh rotation_*.
 
   _buildFx() {
     if (this._fx || this._fxPending)
       return;
 
     // Probe menang atas mode: dia alat diagnosa, dan harus tetap bisa dipakai
-    // walau fx-mode sedang off. Selain probe, hanya mode full yang membangun
-    // objek 3D — subtle sengaja cuma kemiringan.
+    // walau fx-mode sedang off. Di sini hanya badge Cavallino yang dibangun,
+    // dan itu butuh full — ban dan intro punya jalur bangunnya sendiri.
     const probe = this._opt.fxProbe === true;
     if (!probe && this._opt.fxMode !== 'full')
       return;
@@ -2160,9 +2146,18 @@ export class Island {
     // saat tidak ada notifikasi.
     this._syncRev();
     this._syncTyre();
+    this._syncIntro();
 
     if (!this._fx)
       return;
+
+    // Turun dari full ke subtle: badge kuda ikut mati, bukan menunggu pulsa
+    // 2,6 dtk habis.
+    if (this._opt.fxMode !== 'full' && !this._fxProbe) {
+      this._fx.setVisible(false);
+      this._fxPulseUntil = 0;
+      return;
+    }
 
     if (this._fxProbe) {
       this._fx.setVisible(true);
@@ -2185,6 +2180,98 @@ export class Island {
     this._placeFx();
     this._fx.setPulse(Math.min(1, sisa / 2600));
     this._fx.setEnergy((this._cpuUsage || 0) / 100);
+  }
+
+  // ---------------------------------------------------------- intro mobil
+  //
+  // Mobil F1 menempati slot jam di pill selama INTRO_MS setiap island bangun.
+  // Objeknya hidup DI DALAM pil, jadi tidak ada actor chrome tambahan dan
+  // tidak ada posisi yang perlu dihitung ulang saat kartu bergerak.
+  _buildF1() {
+    if (this._f1 || this._f1Pending || this._dead)
+      return;
+    if (this._opt.fxMode !== 'full' || !this._pillCarBox)
+      return;
+
+    this._f1Pending = true;
+    const gen = this._fxGen;
+    Promise.all([
+      import('./src/fx/Stage.js'),
+      import('./src/fx/presets/f1intro.js'),
+    ]).then(([{Stage}, {f1intro: preset}]) => {
+      if (gen !== this._fxGen)
+        return;
+      this._f1Pending = false;
+      if (this._dead || this._f1 || !this._pillCarBox)
+        return;
+
+      const stage = new Stage({
+        id: preset.id,
+        width: F1_W,
+        height: F1_H,
+        preset,
+        fps: this._opt.fxFps,
+      });
+      if (!stage.ready) {
+        stage.destroy();
+        log('noir-island: intro mobil tidak tersedia di shell ini');
+        return;
+      }
+      this._f1 = stage;
+      this._pillCarBox.add_child(stage.widget);
+      log(`noir-island: intro mobil siap (${stage.backend})`);
+    }).catch(e => {
+      if (gen === this._fxGen)
+        this._f1Pending = false;
+      log(`noir-island: intro mobil dilewati: ${e.message}`);
+    });
+  }
+
+  _playIntro() {
+    if (!this._f1 || this._dead || this._fullscreen)
+      return;
+    const now = monoMs();
+    if (now - this._introAt < INTRO_GAP_MS)
+      return;
+    this._introAt = now;
+    this._introUntil = now + INTRO_MS;
+    this._pillKicker.visible = false;
+    // play() mereset uTime, jadi animasinya selalu mulai dari hidung di luar
+    // kotak — bukan melanjutkan dari posisi terakhir.
+    this._f1.setVisible(true);
+
+    if (this._introTimer)
+      GLib.source_remove(this._introTimer);
+    this._introTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, INTRO_MS, () => {
+      this._introTimer = 0;
+      this._endIntro();
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
+  _endIntro() {
+    if (this._introTimer) {
+      GLib.source_remove(this._introTimer);
+      this._introTimer = 0;
+    }
+    this._introUntil = 0;
+    if (this._f1)
+      this._f1.setVisible(false);
+    // Jam selalu dikembalikan, termasuk saat intro dibatalkan di tengah jalan
+    // oleh mode off: jam yang hilang tanpa pemilik adalah kerusakan yang jauh
+    // lebih mahal daripada intro yang terpotong.
+    if (this._pillKicker)
+      this._pillKicker.visible = true;
+  }
+
+  _syncIntro() {
+    if (!this._introUntil)
+      return;
+    // Kartu terbuka / island tidur / fullscreen: intro tidak punya tempat
+    // untuk tampil, jadi diakhiri sekarang juga.
+    if (this._pillRow?.visible && !this._stowed && !this._fullscreen)
+      return;
+    this._endIntro();
   }
 
   // ------------------------------------------------------------ rev strip
@@ -2244,7 +2331,12 @@ export class Island {
       return;
     }
 
-    const on = !!this._telemetryRow?.visible && !this._fullscreen && !this._stowed;
+    // Syarat mode ikut diperiksa di sini, bukan hanya saat membangun: strip
+    // yang sudah hidup dari mode full tidak boleh bertahan setelah user
+    // menurunkannya ke subtle — kill-switch yang tidak mematikan apa pun
+    // lebih buruk daripada tidak ada kill-switch.
+    const on = this._opt.fxMode === 'full' &&
+      !!this._telemetryRow?.visible && !this._fullscreen && !this._stowed;
     if (!on) {
       this._rev.setVisible(false);
       return;
@@ -2283,7 +2375,9 @@ export class Island {
   _buildTyre() {
     if (this._tyre || this._tyrePending)
       return;
-    if (this._opt.fxMode !== 'full')
+    // Ban adalah satu-satunya objek yang berada DI DALAM kartu, jadi dia juga
+    // hidup di mode subtle. Strip dan intro mobil tetap butuh full.
+    if (this._opt.fxMode === 'off')
       return;
 
     this._tyrePending = true;
@@ -2357,6 +2451,14 @@ export class Island {
 
   _destroyFx() {
     this._fxGen++;
+
+    this._endIntro();
+    if (this._f1) {
+      // destroy() melepas widget dari kotak jam sekaligus mematikan timernya.
+      this._f1.destroy();
+      this._f1 = null;
+    }
+    this._f1Pending = false;
 
     if (this._rev) {
       try {
@@ -2530,7 +2632,6 @@ export class Island {
       return;
     const [x, y] = global.get_pointer();
     const now = monoMs();
-    this._updateTilt(x, y);
     if (this._lastPointerTime > 0 && now > this._lastPointerTime) {
       const dt = (now - this._lastPointerTime) / 1000;
       if (dt > 0.05) {
@@ -2732,6 +2833,11 @@ export class Island {
     this._progW = Math.max(0, w - 2 * PROG_INSET);
     const wasStowed = this._stowed;
     this._unstash(w, h, x, y);
+    // Intro hanya saat island benar-benar bangun dari tidur DAN yang tampil
+    // adalah pill. Notifikasi yang langsung membuka kartu tidak butuh intro:
+    // tidak ada slot jam yang bisa digantikan.
+    if (wasStowed && level === 'pill')
+      this._playIntro();
 
     const startW = this._island.width || w;
     const startH = this._island.height || h;

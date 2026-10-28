@@ -100,6 +100,12 @@
   color: rgba(242, 242, 242, 0.92);
 }
 
+/* Kotak bersama jam + intro mobil F1 di pill. Tidak punya latar sendiri: isi
+   yang bergantian di dalamnya, bukan kotaknya yang berubah. */
+.noir-island-pillcar {
+  background-color: transparent;
+}
+
 /* Hierarki datang dari ukuran dan bobot (TIER 1-4), bukan dari warna. */
 .noir-island-title {
   font-size: 13px;

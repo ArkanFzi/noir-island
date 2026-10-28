@@ -127,9 +127,10 @@
     <key name="fx-mode" type="s">
       <default>'off'</default>
       <summary>Mode efek 3D: off, subtle, atau full</summary>
-      <description>off mematikan seluruh efek 3D (termasuk kemiringan island).
-        subtle hanya memakai kemiringan 3D saat pointer mendekat. full
-        menambahkan preset shader (logo dan telemetri). Default off supaya
+      <description>off mematikan seluruh objek 3D. subtle menyala tetapi hanya
+        untuk objek yang benar-benar terlihat. full menambahkan preset shader
+        (ban telemetri dan intro mobil). Kartu island sendiri TIDAK pernah
+        dimiringkan: objeknya yang ber-3D, bukan kartunya. Default off supaya
         pembaruan tidak pernah mengubah perilaku mesin yang sudah stabil;
         nyalakan setelah yakin.</description>
     </key>
@@ -139,13 +140,6 @@
       <description>Batas, bukan janji: timeline tetap berjalan di refresh rate
         monitor, dan frame di atas batas ini dibuang. 30 cukup untuk objek kecil
         dan menghemat baterai; 60 hanya untuk transisi pendek.</description>
-    </key>
-    <key name="fx-tilt" type="d">
-      <default>6.0</default>
-      <summary>Sudut kemiringan island dalam derajat</summary>
-      <description>Kemiringan maksimum saat pointer berada di tepi island.
-        Nilai di atas 10 derajat membuat teks sulit dibaca dan area klik
-        bergeser terlalu jauh dari bentuk yang terlihat.</description>
     </key>
     <key name="fx-probe" type="b">
       <default>false</default>

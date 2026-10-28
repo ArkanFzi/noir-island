@@ -22,6 +22,22 @@ float sdTorus(vec3 p, vec2 t) {
   return length(q) - t.y;
 }
 
+// Kapsul 2D: jarak ke segmen ab, dikurangi jari-jari. Dipakai siluet yang
+// diekstrusi (kuda, mobil) — bentuknya jauh lebih mudah dikendalikan daripada
+// menyusunnya dari elipsoid 3D.
+float sdSeg2(vec2 p, vec2 a, vec2 b, float r) {
+  vec2 pa = p - a;
+  vec2 ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+  return length(pa - ba * h) - r;
+}
+
+// Elips 2D: aproksimasi jarak yang cukup akurat untuk ukuran island.
+float sdEll2(vec2 p, vec2 r) {
+  float k = length(p / r);
+  return (k - 1.0) * min(r.x, r.y);
+}
+
 // Siluet 2D yang diekstrusi: dasar untuk logo. d2d dihitung di bidang xy,
 // ketebalan di z.
 float sdExtrude(float d2d, float z, float h) {

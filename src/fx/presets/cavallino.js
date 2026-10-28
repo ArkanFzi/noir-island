@@ -11,21 +11,10 @@
 import {DECLS} from '../glsl/common.js';
 import {PRIMS, LIGHTING} from '../glsl/sdf.js';
 
+// sdSeg2/sdEll2 sekarang tinggal di glsl/sdf.js: siluet mobil F1 memakai
+// primitif yang sama, dan dua salinan definisi di satu program GLSL adalah
+// error kompilasi yang menunggu terjadi.
 const HORSE = `
-// Kapsul 2D: jarak ke segmen ab, dikurangi jari-jari.
-float sdSeg2(vec2 p, vec2 a, vec2 b, float r) {
-  vec2 pa = p - a;
-  vec2 ba = b - a;
-  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
-  return length(pa - ba * h) - r;
-}
-
-// Elips 2D: aproksimasi jarak yang cukup akurat untuk ukuran island.
-float sdEll2(vec2 p, vec2 r) {
-  float k = length(p / r);
-  return (k - 1.0) * min(r.x, r.y);
-}
-
 // Siluet kuda dalam bidang xy, +y ke atas. Bounding box kasar
 // x -0.54..0.64, y -0.34..0.78; semua bagian di-unikan dengan min(), jadi tidak
 // ada sambungan yang terlihat setelah diekstrusi.
