@@ -1,17 +1,11 @@
-// noir-island — Ban 3D.
+// noir-island — Ban Balap F1 Pirelli 18" 3D.
 //
-// Satu roda, bukan empat: slot di kartu telemetri hanya 40 px, dan empat roda
-// sebesar itu berubah jadi empat titik yang tidak terbaca sebagai apa pun.
-// Roda ini diputar oleh inti CPU yang paling sibuk — satu inti yang mentok
-// itulah yang benar-benar menaikkan suhu paket, jadi itu yang perlu terlihat.
-//
-// Warnanya compound sungguhan: dingin biru, optimal hijau, panas merah —
-// diambil dari suhu sensor, bukan dari hiasan.
-//
-// Putaran diintegrasikan di JS (Stage.onFrame), bukan di GLSL. Kalau sudut
-// dihitung sebagai uTime * kecepatan, setiap kali kecepatannya berubah sudutnya
-// melompat jauh karena uTime terus membesar; di rig itu terlihat sebagai roda
-// yang berkedip ke posisi lain.
+// Geometri Ban Balap Presisi:
+//   - Profil penampang kotak membulat (tapak kontak rata + shoulder radius F1)
+//   - Pelek tempa BBS 10-spoke berkedalaman dengan baut tengah anodized
+//   - Piringan rem karbon-keramik yang menyala saat suhu CPU tinggi
+//   - Dinding ban Pirelli dengan strip compound dinamis dari sensor suhu
+//   - Pencahayaan PBR studio dengan refleksi lingkungan
 
 import {DECLS} from '../glsl/common.js';
 import {PRIMS, LIGHTING} from '../glsl/sdf.js';
@@ -19,74 +13,71 @@ import {PRIMS, LIGHTING} from '../glsl/sdf.js';
 const UNIFORMS = `
 uniform float uSpin;   // radian, diintegrasikan di JS
 uniform float uLoad;   // 0..1 beban inti tersibuk
-uniform float uTemp;   // derajat Celsius dari sensor (atau estimasi)
+uniform float uTemp;   // derajat Celsius dari sensor
 `;
 
 const SCENE = `
-// p (dunia) -> ruang roda. Urutannya kebalikan dari transformasi objek:
-// roda diputar pada porosnya sendiri (z), lalu dimiringkan ke kamera. Kalau
-// putarannya diterapkan setelah kemiringan, rodanya berguling keluar bidang,
-// bukan berputar di tempat.
 vec3 wheelSpace(vec3 p) {
   vec3 q = p;
-  q.xz = rot2(-0.62) * q.xz;   // yaw: roda terlihat 3/4, bukan donat simetris
-  q.yz = rot2(-0.34) * q.yz;   // camber: sedikit miring ke atas
-  q.xy = rot2(uSpin) * q.xy;   // putaran pada poros
+  q.xz = rot2(-0.58) * q.xz;   // 3/4 view
+  q.yz = rot2(-0.30) * q.yz;   // camber balap
+  q.xy = rot2(uSpin) * q.xy;   // putaran roda
   return q;
 }
 
 float sdWheel(vec3 p) {
   vec3 q = wheelSpace(p);
-  float R = 0.74;
-  float r = 0.30;
 
-  float ang = atan(q.y, q.x);
-  float d = length(vec2(length(q.xy) - R, q.z)) - r;
+  // Profil ban F1 Pirelli 18": penampang kontak rata dengan bahu membulat
+  float tyreRubber = sdTyreTorus(q, 0.74, vec2(0.24, 0.28), 0.08);
 
-  // Alur tapak melintang. Ini satu-satunya alasan putaran roda terlihat:
-  // torus mulus yang berputar tidak mengubah satu piksel pun.
-  float groove = smoothstep(0.25, 0.90, abs(sin(ang * 9.0 + q.z * 1.5)));
-  d += groove * 0.032;
+  // Pelek roda tempa: bibir pelek + ceruk dalam
+  float rimWell = max(length(q.xy) - 0.52, abs(q.z) - 0.22);
+  float rimLip = abs(length(q.xy) - 0.51) - 0.025;
+  rimLip = max(rimLip, abs(q.z) - 0.22);
 
-  // Pelek: piringan tipis di dalam ban.
-  float hub = max(length(q.xy) - 0.47, abs(q.z) - 0.085);
-  return min(d, hub);
+  // Piringan rem keramik di dalam pelek
+  float brakeDisc = max(length(q.xy) - 0.36, abs(q.z + 0.05) - 0.04);
+
+  // Hub tengah baut roda
+  float hubNut = max(length(q.xy) - 0.12, abs(q.z) - 0.24);
+
+  float dWheel = min(tyreRubber, min(rimWell, min(rimLip, hubNut)));
+  return min(dWheel, brakeDisc);
 }
 
 float sdScene(vec3 p) {
   return sdWheel(p);
 }
 
-// Compound dari suhu nyata. Ambangnya sama dengan kelas CSS lama supaya angka
-// di layar dan warna roda tidak pernah bercerita berbeda.
+// Skema Compound Otentik F1 Pirelli
 vec3 compound(float t) {
-  vec3 cold = vec3(0.000, 0.706, 0.847);
-  vec3 opt = vec3(0.000, 0.902, 0.463);
-  if (t < 62.0)
-    return mix(cold, opt, smoothstep(38.0, 58.0, t));
-  return mix(opt, ROSSO, smoothstep(72.0, 95.0, t));
+  vec3 whiteHard = vec3(0.92, 0.92, 0.95);    // Hard compound
+  vec3 yellowMed = GIALLO;                     // Medium compound (optimal)
+  vec3 redSoft   = ROSSO;                      // Soft / Hot
+  if (t < 52.0)
+    return mix(vec3(0.10, 0.75, 0.95), whiteHard, smoothstep(35.0, 50.0, t));
+  if (t < 74.0)
+    return mix(whiteHard, yellowMed, smoothstep(52.0, 72.0, t));
+  return mix(yellowMed, redSoft, smoothstep(74.0, 92.0, t));
 }
 `;
 
 const BODY = `
-  // Origin tekstur offscreen ada di BAWAH: tanpa pembalikan ini rodanya
-  // tergambar terbalik dan tapaknya muncul di sisi yang salah.
   vec2 uv = vec2(ICOORD.x, 1.0 - ICOORD.y);
   vec2 p = (uv - 0.5) * 2.0;
 
   vec3 ro = vec3(0.0, 0.0, 3.2);
-  vec3 rd = normalize(vec3(p * 0.62, -1.6));
+  vec3 rd = normalize(vec3(p * 0.60, -1.6));
 
   float t = 0.0;
   float hit = 0.0;
-  // minD dipakai sebagai halo: ban hitam di atas kartu hitam akan kehilangan
-  // siluetnya tanpa ini.
   float minD = 1e5;
-  for (int i = 0; i < 40; i++) {
+  for (int i = 0; i < 44; i++) {
     float d = sdScene(ro + rd * t);
     minD = min(minD, d);
-    if (d < 0.0015) { hit = 1.0; break; }
-    t += d * 0.90;
+    if (d < 0.0012) { hit = 1.0; break; }
+    t += d * 0.88;
     if (t > 5.0) break;
   }
 
@@ -96,30 +87,67 @@ const BODY = `
   if (hit > 0.5) {
     vec3 pos = ro + rd * t;
     vec3 q = wheelSpace(pos);
-    vec3 n = sdfNormal(pos, 0.004);
-    vec3 key = normalize(vec3(-0.45, 0.72, 0.62));
+    vec3 n = sdfNormal(pos, 0.0035);
+    vec3 key = normalize(vec3(-0.45, 0.75, 0.60));
+    vec3 v = -rd;
 
-    float dif = max(dot(n, key), 0.0);
-    float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
-
-    // Pita compound di dinding samping. Di ban sungguhan warnanya di sini,
-    // bukan di telapak — jadi warnanya tetap terbaca walau roda berputar.
     float rr = length(q.xy);
-    float band = smoothstep(0.68, 0.62, rr) * smoothstep(0.50, 0.55, rr)
-               * smoothstep(0.09, 0.15, abs(q.z));
-    vec3 base = mix(CARBON * 2.4, comp, band * 0.9);
+    float rz = abs(q.z);
+    float ang = atan(q.y, q.x);
 
-    vec3 col = base * (0.32 + 0.88 * dif);
-    col += CREAM * rim * 0.16;
+    // Identifikasi bagian: Karet ban vs Pelek vs Rem
+    float isRubber = smoothstep(0.49, 0.53, rr);
+    float isRim = 1.0 - isRubber;
 
-    // Telapak memanas: glow tipis mengikuti beban dan suhu.
-    float heat = clamp((uTemp - 68.0) / 28.0, 0.0, 1.0);
-    col += comp * (0.10 + 0.30 * heat) * smoothstep(0.28, 0.0, abs(q.z)) * uLoad;
-    col += comp * 0.25 * heat * rim;
+    vec3 col = vec3(0.0);
+
+    if (isRubber > 0.1) {
+      // Material karet matte F1
+      float dif = max(dot(n, key), 0.0);
+      float rimSpec = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+
+      // Strip compound Pirelli di dinding samping ban
+      float sideStripe = smoothstep(0.68, 0.64, rr) * smoothstep(0.55, 0.59, rr)
+                       * smoothstep(0.18, 0.25, rz);
+
+      vec3 rubberBase = mix(CARBON * 1.6, comp * 1.1, sideStripe * 0.95);
+      vec3 rubberCol = rubberBase * (0.35 + 0.85 * dif) + envAmbient(n) * 0.5;
+      rubberCol += CREAM * rimSpec * 0.12;
+
+      // Panas tapak ban saat load tinggi
+      float treadHeat = clamp((uTemp - 65.0) / 30.0, 0.0, 1.0);
+      rubberCol += comp * treadHeat * 0.40 * smoothstep(0.24, 0.0, rz) * uLoad;
+
+      col = mix(col, rubberCol, isRubber);
+    }
+
+    if (isRim > 0.1) {
+      // Pelek tempa BBS titanium & baut tengah
+      float dif = max(dot(n, key), 0.0);
+      float spec = pow(max(dot(n, normalize(key + v)), 0.0), 32.0);
+
+      // 10 Ruji pelek tempa aero
+      float spokeMask = smoothstep(0.25, 0.75, abs(sin(ang * 5.0)))
+                      * smoothstep(0.50, 0.18, rr);
+      float centerNut = smoothstep(0.12, 0.04, rr);
+      float brakeGlow = smoothstep(0.38, 0.15, rr) * (1.0 - spokeMask)
+                      * clamp((uTemp - 70.0) / 25.0, 0.0, 1.0);
+
+      vec3 metalCol = mix(CARBON * 2.2, TITANIUM * 1.1, spokeMask * 0.85 + 0.15);
+      metalCol = metalCol * (0.40 + 0.90 * dif) + CREAM * spec * 0.45;
+
+      // Baut tengah merah anodized
+      metalCol = mix(metalCol, ROSSO * 1.3, centerNut);
+      // Pijar piringan rem saat overheat
+      metalCol += vec3(1.0, 0.35, 0.05) * brakeGlow * 1.5;
+
+      col = mix(col, metalCol, isRim);
+    }
 
     outColor = vec4(tonemap(col), 1.0);
   } else {
-    float halo = exp(-minD * 9.0) * 0.12;
+    // Halo lembut sesuai warna compound
+    float halo = exp(-minD * 8.5) * 0.10;
     outColor = vec4(comp * halo, halo);
   }
 

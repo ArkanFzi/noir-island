@@ -47,14 +47,53 @@ float noise3(vec3 p) {
              mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y), f.z);
 }
 
-// Rosso Corsa dalam ruang linear-ish. Semua preset memakai warna ini supaya
-// island tidak pernah keluar dari palet Scuderia.
-const vec3 ROSSO = vec3(0.855, 0.161, 0.110);
-const vec3 CARBON = vec3(0.055, 0.055, 0.062);
-const vec3 CREAM = vec3(0.965, 0.945, 0.910);
+// Scuderia Ferrari Luxury Palette
+const vec3 ROSSO = vec3(0.855, 0.110, 0.080);        // Rosso Corsa vibrant
+const vec3 ROSSO_DEEP = vec3(0.420, 0.040, 0.030);   // Deep basecoat undertone
+const vec3 GIALLO = vec3(1.000, 0.820, 0.020);       // Modena Yellow
+const vec3 CARBON = vec3(0.045, 0.045, 0.052);       // Matte prepreg carbon
+const vec3 TITANIUM = vec3(0.680, 0.700, 0.730);     // Brushed titanium
+const vec3 CREAM = vec3(0.965, 0.945, 0.910);        // Off-white highlight
+
+// Fresnel Schlick approximation
+vec3 fresnelSchlick(float cosTheta, vec3 F0) {
+  return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
+// Studio / Cockpit ambient lighting gradient (cool sky above, dark asphalt below)
+vec3 envAmbient(vec3 n) {
+  float up = n.y * 0.5 + 0.5;
+  return mix(vec3(0.025, 0.025, 0.030), vec3(0.120, 0.140, 0.170), up);
+}
+
+// Dual-specular lobe luxury car paint BRDF
+vec3 carPaintBRDF(vec3 n, vec3 v, vec3 l, vec3 baseColor, float clearcoatRoughness) {
+  vec3 h = normalize(l + v);
+  float nDotL = max(dot(n, l), 0.0);
+  float nDotH = max(dot(n, h), 0.0);
+  float vDotH = max(dot(v, h), 0.0);
+
+  // Basecoat diffuse with metallic undertone
+  vec3 diffuse = mix(baseColor * 0.40, baseColor, nDotL);
+
+  // Clearcoat specular with Fresnel (F0 = 0.04 for dielectric lacquer)
+  vec3 F = fresnelSchlick(vDotH, vec3(0.04));
+  float shininess = mix(128.0, 32.0, clearcoatRoughness);
+  float spec = pow(nDotH, shininess) * (shininess + 2.0) / 8.0;
+
+  // Secondary metallic sparkle / broad highlight
+  float broad = pow(nDotH, 16.0) * 0.25;
+
+  return diffuse * nDotL + (F * spec + baseColor * broad) * nDotL;
+}
 
 vec3 tonemap(vec3 c) {
-  // Reinhard sederhana: menjaga highlight LED tetap berwarna, bukan putih.
-  return c / (c + vec3(0.85));
+  // ACES-like filmic tonemap curve for rich contrast and vibrant highlights
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c_coef = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((c * (a * c + b)) / (c * (c_coef * c + d) + e), 0.0, 1.0);
 }
 `;

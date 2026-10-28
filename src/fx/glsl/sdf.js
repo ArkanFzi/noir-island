@@ -17,14 +17,29 @@ float sdBox(vec3 p, vec3 b) {
   return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
 }
 
+float sdRoundBox(vec3 p, vec3 b, float r) {
+  vec3 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+}
+
 float sdTorus(vec3 p, vec2 t) {
   vec2 q = vec2(length(p.xz) - t.x, p.y);
   return length(q) - t.y;
 }
 
-// Kapsul 2D: jarak ke segmen ab, dikurangi jari-jari. Dipakai siluet yang
-// diekstrusi (kuda, mobil) — bentuknya jauh lebih mudah dikendalikan daripada
-// menyusunnya dari elipsoid 3D.
+// Toroid balap dengan penampang oval/squarish (profil ban F1 Pirelli 18")
+float sdTyreTorus(vec3 p, float R, vec2 rSize, float cornerR) {
+  vec2 q = vec2(length(p.xy) - R, p.z);
+  vec2 d = abs(q) - rSize + cornerR;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - cornerR;
+}
+
+float sdCappedCylinder(vec3 p, float h, float r) {
+  vec2 d = abs(vec2(length(p.xy), p.z)) - vec2(r, h);
+  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+}
+
+// Kapsul 2D: jarak ke segmen ab, dikurangi jari-jari.
 float sdSeg2(vec2 p, vec2 a, vec2 b, float r) {
   vec2 pa = p - a;
   vec2 ba = b - a;
@@ -32,23 +47,27 @@ float sdSeg2(vec2 p, vec2 a, vec2 b, float r) {
   return length(pa - ba * h) - r;
 }
 
-// Elips 2D: aproksimasi jarak yang cukup akurat untuk ukuran island.
+// Elips 2D: aproksimasi jarak untuk ukuran island.
 float sdEll2(vec2 p, vec2 r) {
   float k = length(p / r);
   return (k - 1.0) * min(r.x, r.y);
 }
 
-// Siluet 2D yang diekstrusi: dasar untuk logo. d2d dihitung di bidang xy,
-// ketebalan di z.
+// Siluet 2D yang diekstrusi standar
 float sdExtrude(float d2d, float z, float h) {
   vec2 w = vec2(d2d, abs(z) - h);
   return min(max(w.x, w.y), 0.0) + length(max(w, 0.0));
 }
+
+// Ekstrusi dengan fillet/chamfer sudut (menghilangkan tampilan tajam cookie-cutter)
+float sdRoundExtrude(float d2d, float z, float h, float r) {
+  vec2 w = vec2(d2d + r, abs(z) - h + r);
+  return min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - r;
+}
 `;
 
 export const LIGHTING = `
-// Normal dari turunan tengah; 4 sampel cukup untuk permukaan halus di ukuran
-// island (<= 200 px).
+// Normal dari turunan tengah; 4 sampel cukup untuk permukaan halus di ukuran island (<= 200 px).
 vec3 sdfNormal(vec3 p, float e) {
   return normalize(vec3(
     sdScene(p + vec3(e, 0.0, 0.0)) - sdScene(p - vec3(e, 0.0, 0.0)),
@@ -56,8 +75,7 @@ vec3 sdfNormal(vec3 p, float e) {
     sdScene(p + vec3(0.0, 0.0, e)) - sdScene(p - vec3(0.0, 0.0, e))));
 }
 
-// Bayangan lunak: satu tap panjang, bukan loop kedua yang mahal, supaya biaya
-// frame tetap di bawah anggaran 3 ms.
+// Bayangan lunak satu tap panjang
 float softShadow(vec3 ro, vec3 rd) {
   float res = 1.0;
   float t = 0.02;
