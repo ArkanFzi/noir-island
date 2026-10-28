@@ -629,6 +629,12 @@
   color: #fed300;
 }
 
+/* Angka dari tebakan, bukan sensor. Dibuat lebih redup supaya tidak pernah
+   terbaca sebagai pembacaan nyata. */
+.noir-island-tyre-label--est {
+  color: rgba(254, 211, 0, 0.55);
+}
+
 .noir-island-radio-btn {
   padding: 3px 6px;
   border-radius: 5px;

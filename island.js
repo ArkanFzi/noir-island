@@ -308,6 +308,17 @@ export class Island {
     this._cardOpen = false;
     this._cardMode = null;
     this._cpuUsage = 0;
+    // Sensor: nilai mentah dari kernel, bukan tebakan. null berarti tidak ada
+    // sensor, dan itu harus terlihat di layar (lihat _fillTelemetry).
+    this._cpuTemp = null;
+    this._cpuTempSrc = null;
+    this._gpuTemp = null;
+    this._gpuLoad = null;
+    this._gpuState = 'unknown';   // unknown | ok | missing
+    this._gpuAt = 0;
+    this._gpuBusy = false;
+    this._prevCores = null;
+    this._cores = [];
     this._lastCpuIdle = 0;
     this._lastCpuTotal = 0;
     this._memUsedText = '';
@@ -3635,6 +3646,28 @@ export class Island {
         }
         this._lastCpuTotal = total;
         this._lastCpuIdle = idle;
+
+        // Beban per inti: ban 3D memakainya sebagai kecepatan putar per roda,
+        // jadi harus dari inti yang sama, bukan rata-rata.
+        const cores = [];
+        for (const line of statStr.split('\n')) {
+          const m = line.match(/^cpu(\d+)\s+(.*)$/);
+          if (!m)
+            continue;
+          const p = m[2].trim().split(/\s+/).map(Number);
+          const totalC = p.reduce((a, b) => a + b, 0);
+          cores.push({total: totalC, idle: p[3] + (p[4] || 0)});
+        }
+        const prev = this._prevCores;
+        this._cores = cores.map((c, i) => {
+          const q = prev?.[i];
+          if (!q || c.total <= q.total)
+            return 0;
+          const dt = c.total - q.total;
+          return Math.max(0, Math.min(100,
+            Math.round((1 - (c.idle - q.idle) / dt) * 100)));
+        });
+        this._prevCores = cores;
       }
     } catch (_) {}
 
@@ -3702,38 +3735,133 @@ export class Island {
     }
   }
 
-  _getCpuTemp() {
+  // ------------------------------------------------------------- sensor nyata
+  //
+  // Prinsip: angka di kartu telemetri harus berasal dari sensor. Kalau sensor
+  // tidak ada, nilainya tetap ditampilkan tetapi diberi tanda "~" dan kelas
+  // redup. Menyamarkan estimasi sebagai pembacaan sensor adalah satu-satunya
+  // kebohongan yang benar-benar berbahaya di sini, karena user memakainya untuk
+  // memutuskan apakah mesinnya kepanasan.
+
+  _readThermalZones() {
+    const zones = [];
+    let dir = null;
     try {
-      const paths = [
-        '/sys/class/thermal/thermal_zone3/temp',
-        '/sys/class/thermal/thermal_zone0/temp',
-        '/sys/class/thermal/thermal_zone2/temp',
-      ];
-      for (const p of paths) {
-        if (GLib.file_test(p, GLib.FileTest.EXISTS)) {
-          const [ok, data] = GLib.file_get_contents(p);
-          if (ok) {
-            const raw = parseInt(new TextDecoder().decode(data).trim(), 10);
-            if (!isNaN(raw) && raw > 0)
-              return Math.round(raw > 1000 ? raw / 1000 : raw);
-          }
-        }
+      dir = GLib.Dir.open('/sys/class/thermal', 0);
+      let name;
+      while ((name = dir.read_name()) !== null) {
+        if (!name.startsWith('thermal_zone'))
+          continue;
+        const base = `/sys/class/thermal/${name}`;
+        const [okType, typeBuf] = GLib.file_get_contents(`${base}/type`);
+        const [okTemp, tempBuf] = GLib.file_get_contents(`${base}/temp`);
+        if (!okType || !okTemp)
+          continue;
+        const type = new TextDecoder().decode(typeBuf).trim();
+        const raw = parseInt(new TextDecoder().decode(tempBuf).trim(), 10);
+        if (!Number.isFinite(raw) || raw <= 0)
+          continue;
+        // Sebagian driver melaporkan miliderajat, sebagian derajat.
+        zones.push({type, temp: Math.round(raw > 1000 ? raw / 1000 : raw)});
       }
-    } catch (_) {}
-    return Math.round(42 + ((this._cpuUsage || 0) * 0.45));
+    } catch (_) {
+      // /sys tidak ada (container, sandbox ketat): bukan alasan mematikan kartu.
+    } finally {
+      if (dir) {
+        try {
+          dir.close();
+        } catch (_) {}
+      }
+    }
+    return zones;
+  }
+
+  _sampleThermal() {
+    const zones = this._readThermalZones();
+    // x86_pkg_temp adalah paket CPU. acpitz sering hanya suhu chassis dan
+    // terbaca jauh lebih rendah, jadi urutannya bukan selera.
+    let found = null;
+    for (const want of ['x86_pkg_temp', 'TCPU_PCI', 'acpitz']) {
+      found = zones.find(z => z.type === want) ?? null;
+      if (found)
+        break;
+    }
+    this._thermalZones = zones;
+    if (found) {
+      this._cpuTemp = found.temp;
+      this._cpuTempSrc = found.type;
+    } else {
+      this._cpuTemp = Math.round(42 + (this._cpuUsage || 0) * 0.45);
+      this._cpuTempSrc = null;
+    }
+  }
+
+  // nvidia-smi dipanggil asinkron dan dibatasi 2 dtk sekali: di laptop hybrid,
+  // query ini membangunkan dGPU, jadi tidak boleh jalan saat kartu tertutup
+  // (pemanggilnya _fillTelemetry, yang hanya hidup saat kartu terbuka).
+  _refreshGpu(now) {
+    if (this._gpuState === 'missing' || this._gpuBusy)
+      return;
+    if (now - this._gpuAt < 2000)
+      return;
+    this._gpuAt = now;
+    this._gpuBusy = true;
+
+    let proc;
+    try {
+      proc = Gio.Subprocess.new(
+        ['nvidia-smi', '--query-gpu=temperature.gpu,utilization.gpu',
+          '--format=csv,noheader,nounits'],
+        Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+    } catch (e) {
+      // Biner tidak ada: jangan coba lagi setiap 2 dtk selamanya.
+      this._gpuState = 'missing';
+      this._gpuBusy = false;
+      return;
+    }
+
+    proc.communicate_utf8_async(null, null, (p, res) => {
+      this._gpuBusy = false;
+      try {
+        const [, out] = p.communicate_utf8_finish(res);
+        const [t, u] = String(out).trim().split(',')
+          .map(v => parseInt(v.trim(), 10));
+        if (Number.isFinite(t)) {
+          this._gpuTemp = t;
+          this._gpuLoad = Number.isFinite(u) ? u : null;
+          this._gpuState = 'ok';
+        }
+      } catch (e) {
+        // Satu kegagalan (driver di-reset, dst.) tidak mematikan pembacaan
+        // berikutnya; state dibiarkan apa adanya.
+      }
+    });
   }
 
   _fillTelemetry() {
     this._sampleTelemetry();
+    this._sampleThermal();
+    this._refreshGpu(monoMs());
     this._telemCpuTitle.set_text(`V6 TURBO · ${this._cpuUsage}% CPU`);
     this._telemCpuSub.set_text(`RAM ${this._memUsedText} / ${this._memTotalText} (${this._memPct}%)`);
     const gLat = (Math.abs(this._gForceX) * 0.15).toFixed(1);
     this._telemMemText.set_text(`G-FORCE: ${gLat}G · ERS: ${100 - this._cpuUsage}%`);
-    this._telemNetText.set_text(`TURBO ↓${this._netRxText || '0K/s'}`);
+    const gpu = this._gpuTemp;
+    this._telemNetText.set_text(gpu === null
+      ? `TURBO ↓${this._netRxText || '0K/s'}`
+      : `GPU ${gpu}°C · ↓${this._netRxText || '0K/s'}`);
 
-    const baseTemp = this._getCpuTemp();
-    if (this._tyreTempLabel)
-      this._tyreTempLabel.set_text(`${baseTemp}°C`);
+    const baseTemp = this._cpuTemp;
+    const estimasi = this._cpuTempSrc === null;
+    if (this._tyreTempLabel) {
+      // "~" adalah satu-satunya beda antara sensor dan tebakan; tanpa itu user
+      // tidak punya cara tahu angka ini dari mana.
+      this._tyreTempLabel.set_text(`${estimasi ? '~' : ''}${baseTemp}°C`);
+      if (estimasi)
+        this._tyreTempLabel.add_style_class_name('noir-island-tyre-label--est');
+      else
+        this._tyreTempLabel.remove_style_class_name('noir-island-tyre-label--est');
+    }
     const tyres = [
       { widget: this._tyreFL, temp: baseTemp - 1 },
       { widget: this._tyreFR, temp: baseTemp + 2 },
