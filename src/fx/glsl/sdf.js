@@ -66,6 +66,87 @@ float sdRoundExtrude(float d2d, float z, float h, float r) {
 }
 `;
 
+// Primitif bergradien. Kontrak: `.x` jarak Euclidean, `.yzw` gradien satuan —
+// sudah dinormalisasi, jadi pemanggil boleh langsung memakai `.yzw` sebagai
+// normal tanpa panggilan kedua. Nama mengikuti konvensi `sdg*`.
+//
+// Ini yang membedakan jalur dari sdfNormal(): normal datang dari turunan
+// analitik fungsi jaraknya sendiri (1 evaluasi), bukan dari empat sampel
+// tetrahedron (4 evaluasi) — dan tidak ada epsilon yang harus dipilih, yang
+// di objek 40 px itu berarti normal berubah drastis kalau step-nya kebesaran.
+//
+// Valid untuk translasi dan rotasi saja. Penskalaan non-uniform membuat kedua
+// bagian vec4 salah sekaligus (jarak bukan lagi fungsi jarak, gradiennya bukan
+// satuan), dan tidak ada cara mendeteksi itu dari dalam fungsi.
+export const GRAD = `
+vec4 sdgSphere(vec3 p, vec3 c, float r) {
+  vec3 d = p - c;
+  float l = max(length(d), 1e-6);
+  return vec4(l - r, d / l);
+}
+
+// Silinder tegak sepanjang sumbu y, tutup datar, berpusat di titik asal.
+// Gradiennya diturunkan per wilayah dari bentuk aslinya
+//   d = min(max(dr,dy),0) + length(max(dr,dy,0))
+// dengan dr = |p.xz| - r dan dy = |p.y| - h. Di luar sudut (salah satu
+// komponen <= 0) turunannya murni salah satu komponen; di kuadran luar kedua
+// suku ikut dengan bobot panjangnya sendiri.
+vec4 sdgCappedCyl(vec3 p, float h, float r) {
+  vec2 rad = p.xz;
+  float rl = max(length(rad), 1e-6);
+  // Arah radial ditulis dari p, bukan dari rad: rad adalah vec2 dan swizzle .z
+  // tidak ada di atasnya (kompiler menolaknya, cerminan Python tidak).
+  vec3 gRad = vec3(p.x, 0.0, p.z) / rl;
+  float dr = rl - r;
+  float dy = abs(p.y) - h;
+  vec3 gY = vec3(0.0, p.y >= 0.0 ? 1.0 : -1.0, 0.0);
+  vec3 g;
+  if (dr > 0.0 && dy > 0.0)
+    g = (gRad * dr + gY * dy) / max(length(vec2(dr, dy)), 1e-6);
+  else if (dr > dy)
+    g = gRad;
+  else
+    g = gY;
+  return vec4(min(max(dr, dy), 0.0) + length(max(vec2(dr, dy), 0.0)), g);
+}
+
+// Torus dengan sumbu putar y. q.x bergantung pada |p.xz|, q.y pada p.y, dan
+// kedua arah itu orthogonal, jadi hasil campurannya sudah satuan.
+vec4 sdgTorus(vec3 p, float R, float rt) {
+  vec2 q = vec2(length(p.xz) - R, p.y);
+  float ql = max(length(q), 1e-6);
+  vec2 u = q / ql;
+  float rl = max(length(p.xz), 1e-6);
+  vec3 g = vec3(p.x, 0.0, p.z) / rl * u.x + vec3(0.0, u.y, 0.0);
+  return vec4(ql - rt, g);
+}
+
+// Smooth minimum polinom (derajat dua) dengan gradiennya.
+//
+// Campuran gradien "mix(gB, gA, h)" sering disebut aproksimasi order-pertama.
+// Untuk bentuk polinom ini bukan aproksimasi: diturunkan lengkap, suku tambahan
+// -nya adalah (A - B - k + 2kh), dan karena h = 0.5 + 0.5(B-A)/k maka suku itu
+// persis nol di seluruh pita halus. Jadi gradien hasilnya eksak, kecuali di
+// luar pita tempat h ter-clamp dan fungsi memang salah satu inputnya.
+vec4 sminG(vec4 a, vec4 b, float k) {
+  float h = clamp(0.5 + 0.5 * (b.x - a.x) / max(k, 1e-5), 0.0, 1.0);
+  vec3 gm = mix(b.yzw, a.yzw, h);
+  float gl = length(gm);
+  // Dua normal yang bertepatan arah (mis. titik di dalam sumbu silinder, tempat
+  // suku radial gradiennya nol) bisa saling membatalkan. normalize() atas vektor
+  // nol adalah 0/0 = NaN, dan satu NaN cukup untuk merusak satu pixel permanen.
+  // Salah satu input sudah satuan, jadi jatuh ke salah satunya lebih murah dari
+  // menjaga dua jalur.
+  return vec4(mix(b.x, a.x, h) - k * h * (1.0 - h), gl > 1e-4 ? gm / gl : b.yzw);
+}
+
+// min keras untuk bahan yang memang bertemu tegas (logam ke karet tidak
+// pernah menyatu, dan mencampur gradiennya di situ justru merusak garis).
+vec4 minG(vec4 a, vec4 b) {
+  return b.x < a.x ? b : a;
+}
+`;
+
 export const LIGHTING = `
 // Normal dari turunan, jalur tetrahedron: 4 panggilan sdScene, bukan 6 seperti
 // turunan tengah per-sumbu (komentar lama menyebut 4 sampel tapi kodenya 6).

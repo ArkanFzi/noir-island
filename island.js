@@ -2548,10 +2548,15 @@ export class Island {
 
     this._tyrePending = true;
     const gen = this._fxGen;
+    // fxProbe = jalur diagnosa: slot 40 px itu dipakai untuk menguji preset
+    // baru di kartu aslinya tanpa mengubah tampilan normal. Ban dan tuas punya
+    // ukuran slot yang sama, jadi substitusinya cuma soal import.
+    const lever = this._opt.fxProbe === true;
     Promise.all([
       import('./src/fx/Stage.js'),
-      import('./src/fx/presets/tyre.js'),
-    ]).then(([{Stage}, {tyre: preset}]) => {
+      import(lever ? './src/fx/presets/lever.js' : './src/fx/presets/tyre.js'),
+    ]).then(([{Stage}, mod]) => {
+      const preset = lever ? mod.lever : mod.tyre;
       if (gen !== this._fxGen)
         return;
       this._tyrePending = false;
@@ -2567,23 +2572,26 @@ export class Island {
       });
       if (!stage.ready) {
         stage.destroy();
-        log('noir-island: ban 3D tidak tersedia di shell ini');
+        log(`noir-island: ${preset.id} 3D tidak tersedia di shell ini`);
         return;
       }
 
       // Sudut putar diintegrasikan per frame, bukan dihitung dari uTime:
       // kecepatan yang berubah membuat sudut berbasis uTime melompat.
-      stage.onFrame = dt => {
-        this._tyreSpin = (this._tyreSpin + dt * (0.5 + this._tyreLoad * 9.0))
-          % (Math.PI * 2);
-        stage.setUniform('uSpin', this._tyreSpin);
-      };
+      if (preset.id === 'tyre') {
+        stage.onFrame = dt => {
+          this._tyreSpin = (this._tyreSpin + dt * (0.5 + this._tyreLoad * 9.0))
+            % (Math.PI * 2);
+          stage.setUniform('uSpin', this._tyreSpin);
+        };
+      }
 
       this._tyre = stage;
+      this._tyreIsLever = lever;
       this._tyreSlot.add_child(stage.widget);
       this._pushTyre();
       this._syncTyre();
-      log(`noir-island: ban 3D siap (${stage.backend})`);
+      log(`noir-island: ${preset.id} 3D siap (${stage.backend})`);
     }).catch(e => {
       if (gen === this._fxGen)
         this._tyrePending = false;
@@ -2603,6 +2611,10 @@ export class Island {
     this._tyreLoad = Math.min(1, load / 100);
     this._tyre.setUniform('uLoad', this._tyreLoad);
     this._tyre.setUniform('uTemp', this._cpuTemp ?? 0);
+    // Tuas tidak punya uLoad/uTemp: kanal geraknya adalah miring, dan Stage
+    // smoothing-nya lewat uEnergy.
+    if (this._tyreIsLever)
+      this._tyre.setEnergy(this._tyreLoad);
   }
 
   _syncTyre() {
