@@ -206,8 +206,10 @@ const BODY = `
 
   // Nyaris ortografis: setengah sudut 12,5 derajat. Perspektif lebar membuat
   // kuda terlihat melebar di tengah dan menyempit di ujung — di bawah 40 px
-  // itu hilang jadi satu gumpalan.
-  vec3 ro = vec3(0.0, 0.0, 2.6);
+  // itu hilang jadi satu gumpalan. Jarak kameranya yang mengatur bingkai:
+  // kontur setinggi 2,0 (setengahnya 0,84 setelah SKALA) harus muat penuh di
+  // slot paling sempit, dan 4,4 memberi bidang tampak separuh tinggi 0,96.
+  vec3 ro = vec3(0.0, 0.0, 4.4);
   vec3 rd = normalize(vec3(p * 0.42, -1.9));
 
   float t = 0.0;
@@ -218,7 +220,7 @@ const BODY = `
     if (d < minD) minD = d;
     if (d < 0.0) { hit = 1.0; break; }
     t += d;
-    if (t > 4.0) break;
+    if (t > 6.0) break;
   }
 
   float cov = hit > 0.5 ? 1.0 : aaCover(minD);

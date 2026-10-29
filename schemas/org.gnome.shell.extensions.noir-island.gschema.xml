@@ -129,7 +129,8 @@
       <summary>Mode efek 3D: off, subtle, atau full</summary>
       <description>off mematikan seluruh objek 3D. subtle menyala tetapi hanya
         untuk objek yang benar-benar terlihat. full menambahkan preset shader
-        (ban telemetri dan intro mobil). Kartu island sendiri TIDAK pernah
+        di semua tempat (Cavallino di kotak jam pill, strip rev, ban
+        telemetri). Kartu island sendiri TIDAK pernah
         dimiringkan: objeknya yang ber-3D, bukan kartunya. Default off supaya
         pembaruan tidak pernah mengubah perilaku mesin yang sudah stabil;
         nyalakan setelah yakin.</description>
