@@ -72,7 +72,20 @@ const PEEK_W = 340;
 const PILL_H = 34;
 const MEDIA_W = 580;
 const MEDIA_H = 104;
-const DASH_H = 64;
+// Isi kartu dash: 76 px benar-benar diminta baris judul+angka besar+dua baris
+// label→angka (28+6+18+6+18, terukur dari alokasi shell), ditambah 8 px napas
+// di atas dan di bawah. Tanpa napas itu teks menempel ke tepi panel dan kartu
+// terbaca sebagai daftar, bukan sebagai instrumen.
+const DASH_H = 92;
+// Dock footer adalah actor visible di dalam card, jadi ClutterBoxLayout
+// mengambil tempatnya dari tinggi card: isi kartu cuma dapat CARD_H - DOCK_H.
+// Angka ini harus sama dengan height .noir-island-nav-btn, kalau tidak zona
+// hover dan tepi bawah card saling mendahului.
+const DOCK_H = 24;
+// Napas antara dock dan tepi bawah card. Sudut bawah melengkung 22 px, dan
+// dock yang menempel ke sana membuat sembilan menu terlihat terjepit
+// (terukur: isiKeDock=0 dockKeBawah=0 sebelum angka ini ada).
+const DOCK_PAD_B = 8;
 const NOTIF_W = MEDIA_W;
 const NOTIF_H = 72;
 // Band tempat rel progres hidup: 12 px untuk pointer, 3 px untuk mata. Bar
@@ -83,7 +96,7 @@ const PROG_BAR_H = 3;
 // masuk 11 px dari tepi, jadi rel progres berhenti di situ supaya tidak
 // mencuat keluar siluet (St tidak punya clip-path/mask).
 const PROG_INSET = 11;
-const COVER_PX = 44;
+const COVER_PX = 40;
 // Panjang ujung wipe di luar tepi kartu. Angka ini warisan lebar mobil
 // transisi yang sudah dihapus; bentuk gerakannya yang dipertahankan — tepi
 // reveal mulai dan berakhir satu satuan penuh di luar kotak, jadi kartu tidak
@@ -147,11 +160,12 @@ const OPT = {
 const HOVER_POLL_MS = 120;
 // Dead band antara masuk dan keluar: tanpa itu pill yang persis seukuran
 // region masuk akan nyala-mati tiap frame saat pointer berdiri di ambangnya.
-// Zona masuk harus menutupi card (250 px dari sumbu) dan
-// card tertinggi (72 px di bawah panel): yang dicari pointer adalah bentuk yang
-// baru saja dilihatnya, bukan pill yang tersisa di dalam panel.
+// Keluar harus dihitung dari card tertinggi yang benar-benar tergambar: 124 px
+// di bawah panel (media dan dash kini sama), dihitung dari tepi bawah panel,
+// bukan dari tepi bawah card. Selama pointer masih di atas footer, card jangan
+// dianggap ditinggalkan — di situlah tombol transport dan dock berada.
 const HOVER_IN_Y = 100;
-const HOVER_OUT_Y = 124;
+const HOVER_OUT_Y = 148;
 const HOVER_IN_X = 250;
 const HOVER_OUT_X = 300;
 // Dua poll (240 ms) untuk bangun, tiga (360 ms) untuk tidur: masuk harus terasa
@@ -211,18 +225,24 @@ const CARD_W = {
   ignition: MEDIA_W,
 };
 
+// Band progres hanya ada di kartu media: _progress disembunyikan di menu lain
+// dan ClutterBoxLayout tidak mengalokasikan actor yang tidak visible, jadi
+// sembilan kartu dash tidak lagi membayar 12 px kosong di bawah isinya. Dock
+// footer tetap dihitung karena dia visible di semua card, dan DOCK_PAD_B ikut
+// di ketiga keluarga: kartu media dan kartu dash jatuh di 124 px yang sama,
+// jadi berpindah menu tidak pernah mengubah tinggi card.
 const CARD_H = {
-  media: MEDIA_H + PROGRESS_H,
-  notif: NOTIF_H,
-  weather: DASH_H + PROGRESS_H,
-  telemetry: DASH_H + PROGRESS_H,
-  timer: DASH_H + PROGRESS_H,
-  drop: DASH_H + PROGRESS_H,
-  clip: DASH_H + PROGRESS_H,
-  cmd: DASH_H + PROGRESS_H,
-  radio: DASH_H + PROGRESS_H,
-  radar: DASH_H + PROGRESS_H,
-  ignition: DASH_H + PROGRESS_H,
+  media: MEDIA_H + PROGRESS_H + DOCK_PAD_B,
+  notif: NOTIF_H + DOCK_PAD_B,
+  weather: DASH_H + DOCK_H + DOCK_PAD_B,
+  telemetry: DASH_H + DOCK_H + DOCK_PAD_B,
+  timer: DASH_H + DOCK_H + DOCK_PAD_B,
+  drop: DASH_H + DOCK_H + DOCK_PAD_B,
+  clip: DASH_H + DOCK_H + DOCK_PAD_B,
+  cmd: DASH_H + DOCK_H + DOCK_PAD_B,
+  radio: DASH_H + DOCK_H + DOCK_PAD_B,
+  radar: DASH_H + DOCK_H + DOCK_PAD_B,
+  ignition: DASH_H + DOCK_H + DOCK_PAD_B,
 };
 
 const LEVEL_W = {
@@ -743,6 +763,13 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._pillLogoBox.add_child(this._pillKicker);
+    // Rumah sementara Cavallino ketika tidak ada slot yang memanggilnya
+    // (peek/card). Widgetnya tidak boleh ditinggal di _pillLogoBox: di sana dia
+    // jadi anak kedua BinLayout yang sama dengan jam, dan keduanya tergambar di
+    // atas satu sama lain. Actor yang tidak menempel ke stage tidak di-paint dan
+    // tidak menerima frame, jadi uTime hanya membeku — tidak direset seperti
+    // stop()/play().
+    this._fxPark = new St.Widget({visible: false, reactive: false});
     this._pillText = this._label('noir-island-line');
     this._pillBadge = new St.Label({
       style_class: 'noir-island-badge',
@@ -1064,7 +1091,7 @@ export class Island {
 
     // Weather Card (Maranello GT): icon tile, city + cond, temp + range, hairline, 4 hourly slots
     this._weatherRow = new St.BoxLayout({
-      style_class: 'noir-island-pad noir-island-row',
+      style_class: 'noir-island-dash',
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -1082,30 +1109,28 @@ export class Island {
     });
     this._weatherTile.set_child(this._wIcon);
 
-    const wcol = new St.BoxLayout({
-      vertical: true,
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._wCity = this._label('noir-island-title');
-    this._wCond = this._label('noir-island-line');
-    wcol.add_child(this._wCity);
-    wcol.add_child(this._wCond);
-
-    const wtempBox = new St.BoxLayout({
-      vertical: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._wTemp = new St.Label({
-      style_class: 'noir-island-wtemp',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._wRange = new St.Label({
-      style_class: 'noir-island-wrange',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    wtempBox.add_child(this._wTemp);
-    wtempBox.add_child(this._wRange);
+    const wcol = this._statCol();
+    const wHead = this._titleRow();
+    this._wCity = wHead.title;
+    this._wTemp = wHead.hero;
+    const wCondStat = this._stat('CUACA');
+    this._wCond = wCondStat.value;
+    const wRangeStat = this._stat('RENTANG');
+    this._wRange = wRangeStat.value;
+    // Baris rentang ikut disembunyikan, bukan hanya angkanya: satu label
+    // "RENTANG" tanpa angka terlihat seperti kartu yang belum selesai.
+    this._wRangeRow = wRangeStat.row;
+    this._wCondRow = wCondStat.row;
+    // Provider tanpa lokasi membuat _fillWeather() keluar lebih awal, jadi
+    // keadaan awal kartu harus sudah terbaca lengkap: judul + satu angka, bukan
+    // tiga label menggantung tanpa nilai (dibuktikan screenshot kartu cuaca).
+    this._wCity.set_text('Cuaca');
+    this._wTemp.set_text('--°');
+    this._wCondRow.visible = false;
+    this._wRangeRow.visible = false;
+    wcol.add_child(wHead.row);
+    wcol.add_child(wCondStat.row);
+    wcol.add_child(wRangeStat.row);
 
     this._weatherCollapse = new St.Button({
       style_class: 'noir-island-pillbtn',
@@ -1114,23 +1139,21 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
       can_focus: false,
     });
-    const wInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
-    wInfoBox.add_child(this._weatherTile);
-    wInfoBox.add_child(wcol);
-    wInfoBox.add_child(wtempBox);
-    this._weatherCollapse.set_child(wInfoBox);
+    this._weatherCollapse.set_child(this._infoBox(this._weatherTile, wcol));
     this._weatherCollapse.connect('clicked', () => this._collapse());
 
     this._wHourlyBox = new St.BoxLayout({
-      style_class: 'noir-island-hourly',
+      style_class: 'noir-island-hourly noir-island-zone',
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._wSlots = [];
     for (let s = 0; s < 4; s++) {
       const sbox = new St.BoxLayout({
         vertical: true,
+        x_expand: true,
         style_class: 'noir-island-hslot',
         y_align: Clutter.ActorAlign.CENTER,
+        visible: false,
       });
       const sjam = new St.Label({
         style_class: 'noir-island-hslot-jam',
@@ -1154,14 +1177,14 @@ export class Island {
     }
 
     this._weatherRow.add_child(this._weatherCollapse);
-    this._weatherRow.add_child(this._hairline());
+    this._weatherRow.add_child(this._hairline('card'));
     this._weatherRow.add_child(this._wHourlyBox);
 
     this._cardBox.add_child(this._weatherRow);
 
     // --------------------------------------------------- Telemetry Card (F1 HUD)
     this._telemetryRow = new St.BoxLayout({
-      style_class: 'noir-island-pad noir-island-row',
+      style_class: 'noir-island-dash',
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -1222,14 +1245,6 @@ export class Island {
     this._telemTyresBox.add_child(this._tyreSlot);
     this._telemTyresBox.add_child(this._tyreTempLabel);
 
-    const telemCol1 = new St.BoxLayout({
-      vertical: true,
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-      style_class: 'noir-island-telem-col',
-    });
-    this._telemCpuTitle = this._label('noir-island-title');
-    this._telemCpuSub = this._label('noir-island-line');
     this._revSlot = new St.Widget({
       style_class: 'noir-island-rev-slot',
       layout_manager: new Clutter.BinLayout(),
@@ -1239,43 +1254,40 @@ export class Island {
     this._revSlot.set_size(REV_W, REV_H);
     this._revSlot.visible = this._opt.fxMode === 'full';
 
-    telemCol1.add_child(this._telemCpuTitle);
-    telemCol1.add_child(this._revSlot);
-    telemCol1.add_child(this._telemCpuSub);
+    const telemCol1 = this._statCol();
+    const telemHead = this._titleRow();
+    this._telemCpuTitle = telemHead.title;
+    this._telemHero = telemHead.hero;
+    const telemRamStat = this._stat('RAM');
+    this._telemRamText = telemRamStat.value;
+    const telemTurboStat = this._stat('TURBO');
+    this._telemTurboText = telemTurboStat.value;
+    telemCol1.add_child(telemHead.row);
+    telemCol1.add_child(telemRamStat.row);
+    telemCol1.add_child(telemTurboStat.row);
 
-    const telemInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
-    telemInfoBox.add_child(this._telemTile);
-    telemInfoBox.add_child(this._telemTyresBox);
-    telemInfoBox.add_child(telemCol1);
-    this._telemCollapse.set_child(telemInfoBox);
+    this._telemCollapse.set_child(this._infoBox(this._telemTile, telemCol1));
 
-    const telemCol2 = new St.BoxLayout({
-      vertical: true,
+    // Cincin G-Force di zona A sudah menampilkan gaya lateral sebagai titik yang
+    // bergeser, jadi angka G tidak lagi diberi barisnya sendiri; yang tersisa
+    // di kolom angka hanya pembacaan yang tidak bisa digambar.
+    const telemInstr = new St.BoxLayout({
+      style_class: 'noir-island-row noir-island-zone',
       y_align: Clutter.ActorAlign.CENTER,
-      style_class: 'noir-island-telem-col',
+      x_align: Clutter.ActorAlign.END,
     });
-    this._telemMemText = new St.Label({
-      style_class: 'noir-island-line',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._telemNetText = new St.Label({
-      style_class: 'noir-island-telem-turbo',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._noEllipsis(this._telemMemText);
-    this._noEllipsis(this._telemNetText);
-    telemCol2.add_child(this._telemMemText);
-    telemCol2.add_child(this._telemNetText);
+    telemInstr.add_child(this._telemTyresBox);
+    telemInstr.add_child(this._revSlot);
 
     this._telemetryRow.add_child(this._telemCollapse);
-    this._telemetryRow.add_child(this._hairline());
-    this._telemetryRow.add_child(telemCol2);
+    this._telemetryRow.add_child(this._hairline('card'));
+    this._telemetryRow.add_child(telemInstr);
 
     this._cardBox.add_child(this._telemetryRow);
 
     // --------------------------------------------------- Lap Timer Card (Chrono)
     this._timerRow = new St.BoxLayout({
-      style_class: 'noir-island-pad noir-island-row',
+      style_class: 'noir-island-dash',
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -1302,42 +1314,30 @@ export class Island {
     });
     this._timerTile.set_child(this._timerIcon);
 
-    const timerCol1 = new St.BoxLayout({
-      vertical: true,
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._timerModeLabel = new St.Label({
-      style_class: 'noir-island-timer-tag',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._timerTimeLabel = new St.Label({
-      style_class: 'noir-island-timer-digits',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._noEllipsis(this._timerModeLabel);
-    this._noEllipsis(this._timerTimeLabel);
-    timerCol1.add_child(this._timerModeLabel);
-    timerCol1.add_child(this._timerTimeLabel);
+    const timerCol1 = this._statCol();
+    const timerHead = this._titleRow();
+    this._timerModeLabel = timerHead.title;
+    this._timerTimeLabel = timerHead.hero;
+    const timerStat = this._stat('STATUS');
+    this._timerStateText = timerStat.value;
+    timerCol1.add_child(timerHead.row);
+    timerCol1.add_child(timerStat.row);
 
-    const timerInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
-    timerInfoBox.add_child(this._timerTile);
-    timerInfoBox.add_child(timerCol1);
     this._timerFxSlot = new St.Bin({
       style_class: 'noir-island-fx-slot',
       y_align: Clutter.ActorAlign.CENTER,
       visible: false,
     });
-    timerInfoBox.add_child(this._timerFxSlot);
-    this._timerCollapse.set_child(timerInfoBox);
+    this._timerCollapse.set_child(this._infoBox(this._timerTile, timerCol1, this._timerFxSlot));
 
     const timerCol2 = new St.BoxLayout({
-      style_class: 'noir-island-ctl',
+      style_class: 'noir-island-ctl noir-island-zone',
       y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
     });
     this._timerModeBtn = new St.Button({
       style_class: 'noir-island-timer-btn',
-      can_focus: false,
+      can_focus: true,
     });
     this._timerModeBtn.set_child(new St.Label({text: 'MODE'}));
     this._timerModeBtn.connect('clicked', () => {
@@ -1350,7 +1350,7 @@ export class Island {
 
     this._timerResetBtn = new St.Button({
       style_class: 'noir-island-timer-btn',
-      can_focus: false,
+      can_focus: true,
     });
     this._timerResetBtn.set_child(new St.Label({text: 'RESET'}));
     this._timerResetBtn.connect('clicked', () => {
@@ -1362,7 +1362,7 @@ export class Island {
 
     this._timerPlayBtn = new St.Button({
       style_class: 'noir-island-btn--round noir-island-timer-btn--play',
-      can_focus: false,
+      can_focus: true,
     });
     this._timerPlayBtn.set_child(new St.Icon({
       icon_name: 'media-playback-start-symbolic',
@@ -1384,14 +1384,14 @@ export class Island {
     timerCol2.add_child(this._timerPlayBtn);
 
     this._timerRow.add_child(this._timerCollapse);
-    this._timerRow.add_child(this._hairline());
+    this._timerRow.add_child(this._hairline('card'));
     this._timerRow.add_child(timerCol2);
 
     this._cardBox.add_child(this._timerRow);
 
     // --------------------------------------------------- Rosso Notch Drop Shelf
     this._dropRow = new St.BoxLayout({
-      style_class: 'noir-island-pad noir-island-row',
+      style_class: 'noir-island-dash',
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -1418,30 +1418,25 @@ export class Island {
     });
     this._dropTile.set_child(this._dropIcon);
 
-    const dropCol1 = new St.BoxLayout({
-      vertical: true,
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._dropTitle = this._label('noir-island-title');
-    this._dropSub = this._label('noir-island-line');
-    this._noEllipsis(this._dropTitle);
-    this._noEllipsis(this._dropSub);
-    dropCol1.add_child(this._dropTitle);
-    dropCol1.add_child(this._dropSub);
+    const dropCol1 = this._statCol();
+    const dropHead = this._titleRow();
+    this._dropTitle = dropHead.title;
+    this._dropHero = dropHead.hero;
+    const dropStat = this._stat('UKURAN');
+    this._dropSub = dropStat.value;
+    dropCol1.add_child(dropHead.row);
+    dropCol1.add_child(dropStat.row);
 
-    const dropInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
-    dropInfoBox.add_child(this._dropTile);
-    dropInfoBox.add_child(dropCol1);
-    this._dropCollapse.set_child(dropInfoBox);
+    this._dropCollapse.set_child(this._infoBox(this._dropTile, dropCol1));
 
     const dropCol2 = new St.BoxLayout({
-      style_class: 'noir-island-ctl',
+      style_class: 'noir-island-ctl noir-island-zone',
       y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
     });
     this._dropOpenBtn = new St.Button({
       style_class: 'noir-island-drop-btn',
-      can_focus: false,
+      can_focus: true,
     });
     this._dropOpenBtn.set_child(new St.Label({text: 'DOWNLOADS'}));
     this._dropOpenBtn.connect('clicked', () => {
@@ -1453,7 +1448,7 @@ export class Island {
 
     this._dropClearBtn = new St.Button({
       style_class: 'noir-island-drop-btn',
-      can_focus: false,
+      can_focus: true,
     });
     this._dropClearBtn.set_child(new St.Label({text: 'BERSIHKAN'}));
     this._dropClearBtn.connect('clicked', () => {
@@ -1465,14 +1460,14 @@ export class Island {
     dropCol2.add_child(this._dropClearBtn);
 
     this._dropRow.add_child(this._dropCollapse);
-    this._dropRow.add_child(this._hairline());
+    this._dropRow.add_child(this._hairline('card'));
     this._dropRow.add_child(dropCol2);
 
     this._cardBox.add_child(this._dropRow);
 
     // --------------------------------------------------- Carbon Clipboard Stack
     this._clipRow = new St.BoxLayout({
-      style_class: 'noir-island-pad noir-island-row',
+      style_class: 'noir-island-dash',
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -1499,39 +1494,33 @@ export class Island {
     });
     this._clipTile.set_child(this._clipIcon);
 
-    const clipCol1 = new St.BoxLayout({
-      vertical: true,
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    const clipTitleRow = new St.BoxLayout({style_class: 'noir-island-row'});
+    const clipCol1 = this._statCol();
+    const clipHead = this._titleRow();
+    this._clipTitle = clipHead.title;
+    this._clipHero = clipHead.hero;
     this._clipSwatch = new St.Widget({
       style_class: 'noir-island-clip-swatch',
       visible: false,
       y_align: Clutter.ActorAlign.CENTER,
     });
-    this._clipTitle = this._label('noir-island-title');
-    this._noEllipsis(this._clipTitle);
-    clipTitleRow.add_child(this._clipSwatch);
-    clipTitleRow.add_child(this._clipTitle);
+    // Kotak warna disisipkan di depan judul, bukan di kolom sendiri: swatch
+    // hanya alat baca judul, dan lebarnya tidak boleh menggeser angka.
+    clipHead.row.insert_child_at_index(this._clipSwatch, 0);
+    const clipStat = this._stat('ISI');
+    this._clipSub = clipStat.value;
+    clipCol1.add_child(clipHead.row);
+    clipCol1.add_child(clipStat.row);
 
-    this._clipSub = this._label('noir-island-line');
-    this._noEllipsis(this._clipSub);
-    clipCol1.add_child(clipTitleRow);
-    clipCol1.add_child(this._clipSub);
-
-    const clipInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
-    clipInfoBox.add_child(this._clipTile);
-    clipInfoBox.add_child(clipCol1);
-    this._clipCollapse.set_child(clipInfoBox);
+    this._clipCollapse.set_child(this._infoBox(this._clipTile, clipCol1));
 
     const clipCol2 = new St.BoxLayout({
-      style_class: 'noir-island-ctl',
+      style_class: 'noir-island-ctl noir-island-zone',
       y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
     });
     this._clipCopyBtn = new St.Button({
       style_class: 'noir-island-clip-btn',
-      can_focus: false,
+      can_focus: true,
     });
     this._clipCopyBtn.set_child(new St.Label({text: 'SALIN'}));
     this._clipCopyBtn.connect('clicked', () => {
@@ -1543,7 +1532,7 @@ export class Island {
 
     this._clipClearBtn = new St.Button({
       style_class: 'noir-island-clip-btn',
-      can_focus: false,
+      can_focus: true,
     });
     this._clipClearBtn.set_child(new St.Label({text: 'HAPUS'}));
     this._clipClearBtn.connect('clicked', () => {
@@ -1557,14 +1546,14 @@ export class Island {
     clipCol2.add_child(this._clipClearBtn);
 
     this._clipRow.add_child(this._clipCollapse);
-    this._clipRow.add_child(this._hairline());
+    this._clipRow.add_child(this._hairline('card'));
     this._clipRow.add_child(clipCol2);
 
     this._cardBox.add_child(this._clipRow);
 
     // --------------------------------------------------- Pit Command Bar
     this._cmdRow = new St.BoxLayout({
-      style_class: 'noir-island-pad noir-island-row',
+      style_class: 'noir-island-dash',
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -1591,47 +1580,37 @@ export class Island {
     });
     this._cmdTile.set_child(this._cmdIcon);
 
-    const cmdCol1 = new St.BoxLayout({
-      vertical: true,
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
+    const cmdCol1 = this._statCol();
     this._cmdTitle = this._label('noir-island-title');
-    this._cmdSub = new St.Label({
-      style_class: 'noir-island-cmd-output',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._noEllipsis(this._cmdTitle);
-    this._noEllipsis(this._cmdSub);
+    const cmdStat = this._stat('KELUARAN', 'noir-island-cmd-output');
+    this._cmdSub = cmdStat.value;
     cmdCol1.add_child(this._cmdTitle);
-    cmdCol1.add_child(this._cmdSub);
+    cmdCol1.add_child(cmdStat.row);
 
-    const cmdInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
-    cmdInfoBox.add_child(this._cmdTile);
-    cmdInfoBox.add_child(cmdCol1);
-    this._cmdCollapse.set_child(cmdInfoBox);
+    this._cmdCollapse.set_child(this._infoBox(this._cmdTile, cmdCol1));
 
     const cmdCol2 = new St.BoxLayout({
-      style_class: 'noir-island-ctl',
+      style_class: 'noir-island-ctl noir-island-zone',
       y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
     });
     const cmdGitBtn = new St.Button({
       style_class: 'noir-island-cmd-btn',
-      can_focus: false,
+      can_focus: true,
     });
     cmdGitBtn.set_child(new St.Label({text: 'GIT'}));
     cmdGitBtn.connect('clicked', () => this._execCmd('git'));
 
     const cmdIpBtn = new St.Button({
       style_class: 'noir-island-cmd-btn',
-      can_focus: false,
+      can_focus: true,
     });
     cmdIpBtn.set_child(new St.Label({text: 'IP'}));
     cmdIpBtn.connect('clicked', () => this._execCmd('ip'));
 
     const cmdAudioBtn = new St.Button({
       style_class: 'noir-island-cmd-btn',
-      can_focus: false,
+      can_focus: true,
     });
     cmdAudioBtn.set_child(new St.Label({text: 'PW-RST'}));
     cmdAudioBtn.connect('clicked', () => this._execCmd('audio'));
@@ -1641,14 +1620,14 @@ export class Island {
     cmdCol2.add_child(cmdAudioBtn);
 
     this._cmdRow.add_child(this._cmdCollapse);
-    this._cmdRow.add_child(this._hairline());
+    this._cmdRow.add_child(this._hairline('card'));
     this._cmdRow.add_child(cmdCol2);
 
     this._cardBox.add_child(this._cmdRow);
 
     // --------------------------------------------------- Team Radio Cockpit
     this._radioRow = new St.BoxLayout({
-      style_class: 'noir-island-pad noir-island-row',
+      style_class: 'noir-island-dash',
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -1675,33 +1654,26 @@ export class Island {
     });
     this._radioTile.set_child(this._radioIcon);
 
-    const radioCol1 = new St.BoxLayout({
-      vertical: true,
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._radioTitle = this._label('noir-island-title');
-    this._radioSub = new St.Label({
-      style_class: 'noir-island-radio-live',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._noEllipsis(this._radioTitle);
-    this._noEllipsis(this._radioSub);
-    radioCol1.add_child(this._radioTitle);
-    radioCol1.add_child(this._radioSub);
+    const radioCol1 = this._statCol();
+    const radioHead = this._titleRow();
+    this._radioTitle = radioHead.title;
+    this._radioHero = radioHead.hero;
+    const radioStat = this._stat('TRANSMISI',
+      'noir-island-stat-value noir-island-radio-live');
+    this._radioSub = radioStat.value;
+    radioCol1.add_child(radioHead.row);
+    radioCol1.add_child(radioStat.row);
 
-    const radioInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
-    radioInfoBox.add_child(this._radioTile);
-    radioInfoBox.add_child(radioCol1);
-    this._radioCollapse.set_child(radioInfoBox);
+    this._radioCollapse.set_child(this._infoBox(this._radioTile, radioCol1));
 
     const radioCol2 = new St.BoxLayout({
-      style_class: 'noir-island-ctl',
+      style_class: 'noir-island-ctl noir-island-zone',
       y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
     });
     this._radioMuteBtn = new St.Button({
       style_class: 'noir-island-radio-mute-btn',
-      can_focus: false,
+      can_focus: true,
     });
     this._radioMuteLabel = new St.Label({text: 'MUTE'});
     this._radioMuteBtn.set_child(this._radioMuteLabel);
@@ -1722,7 +1694,7 @@ export class Island {
 
     this._radioBoxBtn = new St.Button({
       style_class: 'noir-island-radio-btn',
-      can_focus: false,
+      can_focus: true,
     });
     this._radioBoxBtn.set_child(new St.Label({text: 'BOX BOX'}));
     this._radioBoxBtn.connect('clicked', () => {
@@ -1731,14 +1703,14 @@ export class Island {
     radioCol2.add_child(this._radioBoxBtn);
 
     this._radioRow.add_child(this._radioCollapse);
-    this._radioRow.add_child(this._hairline());
+    this._radioRow.add_child(this._hairline('card'));
     this._radioRow.add_child(radioCol2);
 
     this._cardBox.add_child(this._radioRow);
 
     // --------------------------------------------------- Track Map Mini-Radar
     this._radarRow = new St.BoxLayout({
-      style_class: 'noir-island-pad noir-island-row',
+      style_class: 'noir-island-dash',
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -1765,37 +1737,36 @@ export class Island {
     });
     this._radarTile.set_child(this._radarIcon);
 
-    const radarCol1 = new St.BoxLayout({
-      vertical: true,
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._radarTitle = this._label('noir-island-title');
-    this._radarSub = this._label('noir-island-line');
-    this._noEllipsis(this._radarTitle);
-    this._noEllipsis(this._radarSub);
-    radarCol1.add_child(this._radarTitle);
-    radarCol1.add_child(this._radarSub);
+    const radarCol1 = this._statCol();
+    const radarHead = this._titleRow();
+    this._radarTitle = radarHead.title;
+    this._radarHero = radarHead.hero;
+    const radarStat = this._stat('FOKUS');
+    this._radarSub = radarStat.value;
+    radarCol1.add_child(radarHead.row);
+    radarCol1.add_child(radarStat.row);
 
-    const radarInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
-    radarInfoBox.add_child(this._radarTile);
-    radarInfoBox.add_child(radarCol1);
-    this._radarCollapse.set_child(radarInfoBox);
+    this._radarCollapse.set_child(this._infoBox(this._radarTile, radarCol1));
 
+    // Chip mobil ditumpuk dua baris di dalam zona 208 px. Satu baris empat chip
+    // tidak pernah muat, dan lebih buruk lagi: sisanya terpotong tanpa sisa
+    // tempat yang terlihat, jadi kartu terasa rusak.
     this._radarCarsBox = new St.BoxLayout({
-      style_class: 'noir-island-radar-track',
+      vertical: true,
+      style_class: 'noir-island-radar-track noir-island-zone',
       y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
     });
 
     this._radarRow.add_child(this._radarCollapse);
-    this._radarRow.add_child(this._hairline());
+    this._radarRow.add_child(this._hairline('card'));
     this._radarRow.add_child(this._radarCarsBox);
 
     this._cardBox.add_child(this._radarRow);
 
     // --------------------------------------------------- Ferrari Ignition HUD
     this._ignitionRow = new St.BoxLayout({
-      style_class: 'noir-island-pad noir-island-row',
+      style_class: 'noir-island-dash',
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -1822,30 +1793,25 @@ export class Island {
     });
     this._igniteTile.set_child(this._igniteIcon);
 
-    const igniteCol1 = new St.BoxLayout({
-      vertical: true,
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._igniteTitle = this._label('noir-island-title');
-    this._igniteSub = this._label('noir-island-line');
-    this._noEllipsis(this._igniteTitle);
-    this._noEllipsis(this._igniteSub);
-    igniteCol1.add_child(this._igniteTitle);
-    igniteCol1.add_child(this._igniteSub);
+    const igniteCol1 = this._statCol();
+    const igniteHead = this._titleRow();
+    this._igniteTitle = igniteHead.title;
+    this._igniteHero = igniteHead.hero;
+    const igniteStat = this._stat('SISTEM');
+    this._igniteSub = igniteStat.value;
+    igniteCol1.add_child(igniteHead.row);
+    igniteCol1.add_child(igniteStat.row);
 
-    const igniteInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
-    igniteInfoBox.add_child(this._igniteTile);
-    igniteInfoBox.add_child(igniteCol1);
-    this._igniteCollapse.set_child(igniteInfoBox);
+    this._igniteCollapse.set_child(this._infoBox(this._igniteTile, igniteCol1));
 
     const igniteCol2 = new St.BoxLayout({
-      style_class: 'noir-island-ctl',
+      style_class: 'noir-island-ctl noir-island-zone',
       y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
     });
     this._igniteBtn = new St.Button({
       style_class: 'noir-island-ignite-btn',
-      can_focus: false,
+      can_focus: true,
     });
     this._igniteBtn.set_child(new St.Label({text: 'START ENGINE'}));
     this._igniteBtn.connect('clicked', () => {
@@ -1857,7 +1823,7 @@ export class Island {
     igniteCol2.add_child(this._igniteBtn);
 
     this._ignitionRow.add_child(this._igniteCollapse);
-    this._ignitionRow.add_child(this._hairline());
+    this._ignitionRow.add_child(this._hairline('card'));
     this._ignitionRow.add_child(igniteCol2);
 
     this._cardBox.add_child(this._ignitionRow);
@@ -1914,7 +1880,7 @@ export class Island {
         style_class: `noir-island-nav-btn noir-island-nav-btn--${item.id}`,
         can_focus: false,
       });
-      btn.set_child(new St.Icon({icon_name: item.icon, icon_size: 11}));
+      btn.set_child(new St.Icon({icon_name: item.icon, icon_size: 16}));
       btn.connect('clicked', () => this._goToMode(item.id));
       box.add_child(btn);
       this._dockBtns.set(item.id, btn);
@@ -1968,10 +1934,16 @@ export class Island {
     this._render();
   }
 
-  _hairline() {
+  // Varian 'card' memakai tinggi yang dipatok, bukan margin: di dalam kartu
+  // tingginya mengikuti isi tetangga, jadi garis pemisah melompat-lompat antar
+  // menu (48 px di kartu tiga baris, 48 di dua baris tapi posisinya beda).
+  // Pill dan baris kontrol media tetap y_align FILL supaya tingginya ikut baris
+  // tempat dia hidup.
+  _hairline(varian) {
     return new St.Widget({
-      style_class: 'noir-island-hairline',
-      y_align: Clutter.ActorAlign.FILL,
+      style_class: 'noir-island-hairline' +
+        (varian ? ` noir-island-hairline--${varian}` : ''),
+      y_align: varian === 'card' ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.FILL,
     });
   }
 
@@ -1997,6 +1969,61 @@ export class Island {
 
   _noEllipsis(label) {
     return this._ellipsize(label, Pango.EllipsizeMode.NONE);
+  }
+
+  // Kerangka tiga zona kartu. B (teks) isinya baris judul + angka utama lalu
+  // nol-dua baris label→angka; labelnya dipatok 104 px supaya angkanya rata ke
+  // kanan di semua menu. Perataan dipasang di JS, bukan CSS: St mengabaikan
+  // x-align/x-expand yang ditulis di stylesheet.
+  _stat(teksLabel, valueClass) {
+    const row = new St.BoxLayout({style_class: 'noir-island-stat'});
+    const label = this._noEllipsis(new St.Label({
+      style_class: 'noir-island-stat-label',
+      text: teksLabel,
+      y_align: Clutter.ActorAlign.CENTER,
+    }));
+    const value = this._label(valueClass || 'noir-island-stat-value');
+    value.x_align = Clutter.ActorAlign.END;
+    row.add_child(label);
+    row.add_child(value);
+    return {row, label, value};
+  }
+
+  _titleRow() {
+    const row = new St.BoxLayout({style_class: 'noir-island-row'});
+    const title = this._label('noir-island-title');
+    const hero = this._noEllipsis(new St.Label({
+      style_class: 'noir-island-hero',
+      y_align: Clutter.ActorAlign.CENTER,
+    }));
+    hero.x_align = Clutter.ActorAlign.END;
+    row.add_child(title);
+    row.add_child(hero);
+    return {row, title, hero};
+  }
+
+  _statCol() {
+    return new St.BoxLayout({
+      vertical: true,
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      style_class: 'noir-island-stat-col',
+    });
+  }
+
+  // Isi kartu dibungkus St.Button, dan BinLayout menengahkan anak yang tidak
+  // melebar. Tanpa x_expand kotak ini menyusut seukuran kontennya sendiri, jadi
+  // tile zona A berpindah beberapa piksel dari satu menu ke menu berikutnya
+  // (terukur: 0 sampai 80 px) dan kartu terlihat tidak pernah rata.
+  _infoBox(...anak) {
+    const box = new St.BoxLayout({
+      style_class: 'noir-island-info',
+      x_expand: true,
+      x_align: Clutter.ActorAlign.FILL,
+    });
+    for (const a of anak)
+      box.add_child(a);
+    return box;
   }
 
   _iconButton(iconName, clicked, extraClass) {
@@ -2206,10 +2233,21 @@ export class Island {
   }
 
   _syncFxTarget() {
-    const target = this._fxTarget();
-    if (!target)
+    if (!this._fx)
       return;
+    const target = this._fxTarget();
     const w = this._fx.widget;
+    if (!target) {
+      // Tidak ada slot yang memanggil = kuda pindah ke rumah kosong. Dulu jalur
+      // ini keluar tanpa mencabut apa pun, jadi widget tetap duduk di kotak jam
+      // pill sementara jamnya ikut menyala.
+      if (w.get_parent() !== this._fxPark) {
+        if (w.get_parent())
+          w.get_parent().remove_child(w);
+        this._fxPark.add_child(w);
+      }
+      return;
+    }
     // Ukuran ikut slot: 40x40 di dalam kartu, 26x34 di kotak jam pill.
     // uSize dibaca ulang dari widget tiap frame, jadi pindah rumah tidak
     // perlu menyentuh stage-nya lagi.
@@ -2263,6 +2301,11 @@ export class Island {
   _startWipe(content, incoming, outgoing, dir) {
     if (!incoming || !this._island)
       return;
+    // Wipe lama mendarat lebih dulu. this._trans akan ditimpa di bawah, dan
+    // tanpa ini row yang tadi jadi alas kehilangan penjaganya: tetap visible
+    // dengan clip separuh, sementara clip p=1 yang seharusnya membereskan itu
+    // ikut hilang bersama objek lama. Itulah isi pill yang menembus kartu.
+    this._finishWipe();
     // _fadeTo() baru saja memasang ramp opacity untuk row ini. Wipe mengungkap
     // lewat clip, jadi ramp itu harus dibatalkan — kalau tidak, isinya tetap
     // transparan walau clip-nya sudah penuh.
@@ -3133,11 +3176,17 @@ export class Island {
   // membuat desktop tidak bisa diklik sampai logout — terlalu mahal untuk
   // kenyamanan ini. Kartu notif tidak ikut dipantau: dia punya hold dan tombolnya
   // sendiri.
+  // Escape ikut di jalur yang sama, tanpa mengonsumsi event-nya: kembali ke pill
+  // adalah cara menutup card tanpa harus membidik satu titik di desktop.
   _armOutside(on) {
     if (on && !this._outsideId) {
       this._outsideId = global.stage.connect('captured-event', (stage, event) => {
-        if (event.type() === Clutter.EventType.BUTTON_PRESS &&
-            !this._overIsland(event))
+        if (event.type() === Clutter.EventType.KEY_PRESS &&
+            event.get_key_symbol() === Clutter.KEY_Escape &&
+            this._level === 'card')
+          this._collapse();
+        else if (event.type() === Clutter.EventType.BUTTON_PRESS &&
+                 !this._overIsland(event))
           this._collapse();
         return false;
       });
@@ -4058,9 +4107,11 @@ export class Island {
     const condStr = summary.includes(': ') ? summary.split(': ')[1] : summary;
     const iconName = i.get_symbolic_icon_name() || 'weather-clear-symbolic';
 
+    const cond = condStr === 'Unknown' ? '' : condStr;
     this._wIcon.set_icon_name(iconName);
     this._wCity.set_text(cityStr);
-    this._wCond.set_text(condStr === 'Unknown' ? '' : condStr);
+    this._wCond.set_text(cond);
+    this._wCondRow.visible = cond !== '';
     this._wTemp.set_text(tempStr);
 
     const list = i.get_forecast_list() ?? [];
@@ -4091,10 +4142,10 @@ export class Island {
     }
 
     if (minT <= maxT && minT !== 999) {
-      this._wRange.set_text(`H: ${Math.round(maxT)}°  L: ${Math.round(minT)}°`);
-      this._wRange.visible = true;
+      this._wRange.set_text(`${Math.round(maxT)}° / ${Math.round(minT)}°`);
+      this._wRangeRow.visible = true;
     } else {
-      this._wRange.visible = false;
+      this._wRangeRow.visible = false;
     }
 
     for (let slotIdx = 0; slotIdx < 4; slotIdx++) {
@@ -4322,14 +4373,15 @@ export class Island {
     this._sampleTelemetry();
     this._sampleThermal();
     this._refreshGpu(monoMs());
-    this._telemCpuTitle.set_text(`V6 TURBO · ${this._cpuUsage}% CPU`);
-    this._telemCpuSub.set_text(`RAM ${this._memUsedText} / ${this._memTotalText} (${this._memPct}%)`);
-    const gLat = (Math.abs(this._gForceX) * 0.15).toFixed(1);
-    this._telemMemText.set_text(`G-FORCE: ${gLat}G · ERS: ${100 - this._cpuUsage}%`);
+    // Satu angka besar per kartu: beban CPU. ERS tidak lagi ditulis karena ia
+    // komplemen angka itu (100 - CPU) — dua bacaan untuk satu keadaan.
+    this._telemCpuTitle.set_text('V6 TURBO · SISTEM');
+    this._telemHero.set_text(`${this._cpuUsage}%`);
+    this._telemRamText.set_text(`${this._memUsedText} / ${this._memTotalText}`);
     const gpu = this._gpuTemp;
-    this._telemNetText.set_text(gpu === null
-      ? `TURBO ↓${this._netRxText || '0K/s'}`
-      : `GPU ${gpu}°C · ↓${this._netRxText || '0K/s'}`);
+    this._telemTurboText.set_text(gpu === null
+      ? `↓${this._netRxText || '0K/s'}`
+      : `↓${this._netRxText || '0K/s'} · ${gpu}°C`);
 
     const baseTemp = this._cpuTemp;
     const estimasi = this._cpuTempSrc === null;
@@ -4366,14 +4418,19 @@ export class Island {
       } else {
         this._pomoDone = false;
       }
-      this._timerModeLabel.set_text(remainSec === 0 ? 'PIT STOP REQUIRED' : 'STINT FOCUS (POMODORO)');
+      this._timerModeLabel.set_text(remainSec === 0 ? 'PIT STOP REQUIRED' : 'STINT FOCUS');
       this._timerTimeLabel.set_text(mmss(remainSec));
     } else {
       const sec = Math.floor(elapsed / 1000);
       const ms = Math.floor((elapsed % 1000) / 100);
-      this._timerModeLabel.set_text('FERRARI CHRONOGRAPH');
+      this._timerModeLabel.set_text('CHRONOGRAPH');
       this._timerTimeLabel.set_text(`${mmss(sec)}.${ms}`);
     }
+
+    // Angka saja tidak menjawab pertanyaan yang muncul setelah melirik kartu:
+    // jam ini sedang jalan atau diparkir?
+    this._timerStateText.set_text(this._timerRunning
+      ? 'JALAN' : (this._timerAccum > 0 ? 'JEDA' : 'SIAP'));
 
     if (this._timerPlayBtn) {
       this._timerPlayBtn.set_child(new St.Icon({
@@ -4386,12 +4443,14 @@ export class Island {
   _fillDrop() {
     if (this._droppedFiles.length === 0) {
       this._dropTitle.set_text('ROSSO NOTCH DROP');
-      this._dropSub.set_text('Siap menampung file / unduhan');
+      this._dropHero.set_text('0');
+      this._dropSub.set_text('menunggu berkas');
       this._dropTile.remove_style_class_name('noir-island-drop-tile--active');
     } else {
       const top = this._droppedFiles[0];
       this._dropTitle.set_text(top.name || 'File Tersimpan');
-      this._dropSub.set_text(`${this._droppedFiles.length} file di shelf · ${top.size || ''}`);
+      this._dropHero.set_text(String(this._droppedFiles.length));
+      this._dropSub.set_text(top.size || 'ukuran tidak diketahui');
       this._dropTile.add_style_class_name('noir-island-drop-tile--active');
     }
   }
@@ -4415,7 +4474,8 @@ export class Island {
   _fillClip() {
     if (this._clipStack.length === 0) {
       this._clipTitle.set_text('PAPAN KLIP KOSONG');
-      this._clipSub.set_text('Salin teks apa pun untuk melihat riwayat');
+      this._clipHero.set_text('0');
+      this._clipSub.set_text('menunggu salinan');
       this._clipSwatch.visible = false;
       return;
     }
@@ -4427,10 +4487,12 @@ export class Island {
       this._clipTitle.set_text(`WARNA HEX: ${current.toUpperCase()}`);
     } else {
       this._clipSwatch.visible = false;
-      const clean = current.replace(/\s+/g, ' ');
-      this._clipTitle.set_text(clean.length > 28 ? `${clean.slice(0, 27)}…` : clean);
+      // Teks penuh dibiarkan utuh: judul punya ellipsize sendiri, dan memotong
+      // di sini membuat sisa isi tidak pernah bisa terbaca seberapa panjang.
+      this._clipTitle.set_text(current.replace(/\s+/g, ' '));
     }
-    this._clipSub.set_text(`${this._clipStack.length} klip tersimpan di stack`);
+    this._clipHero.set_text(String(this._clipStack.length));
+    this._clipSub.set_text(`${current.length} karakter`);
   }
 
   // Spawn sinkron di loop shell membekukan compositor selama prosesnya hidup,
@@ -4513,7 +4575,14 @@ export class Island {
         appName = this._micApp(s);
     }
     this._radioTitle.set_text(`RADIO PIT WALL · ${appName}`);
-    this._radioSub.set_text(isMuted ? '● MUTED (TRANSMISI MATI)' : `● TRANSMITTING (${mmss(this._radioDuration)})`);
+    this._radioHero.set_text(mmss(this._radioDuration));
+    this._radioSub.set_text(isMuted ? 'MUTED · TRANSMISI MATI' : 'TRANSMITTING');
+    if (this._radioSub) {
+      if (isMuted)
+        this._radioSub.add_style_class_name('noir-island-radio-live--muted');
+      else
+        this._radioSub.remove_style_class_name('noir-island-radio-live--muted');
+    }
     if (this._radioMuteLabel)
       this._radioMuteLabel.set_text(isMuted ? 'UNMUTE' : 'MUTE');
     if (this._radioMuteBtn) {
@@ -4522,6 +4591,11 @@ export class Island {
       else
         this._radioMuteBtn.remove_style_class_name('noir-island-radio-mute-btn--muted');
     }
+  }
+
+  _winShortName(win) {
+    const name = win.get_wm_class() || win.get_title() || 'Car';
+    return name.split('.').pop().slice(0, 8);
   }
 
   _fillRadar() {
@@ -4534,23 +4608,30 @@ export class Island {
       }
     } catch (_) {}
 
-    this._radarSub.set_text(`${winList.length} mobil aktif di sirkuit`);
+    this._radarHero.set_text(String(winList.length));
+    let fokus = null;
+    try {
+      fokus = global.display.get_focus_window();
+    } catch (_) {}
+    this._radarSub.set_text(fokus ? this._winShortName(fokus) : 'tanpa fokus');
     if (this._radarCarsBox) {
       this._radarCarsBox.destroy_all_children();
-      for (let i = 0; i < Math.min(4, winList.length); i++) {
-        const win = winList[i];
-        let name = win.get_wm_class() || win.get_title() || 'Car';
-        name = name.split('.').pop().slice(0, 8);
-        const carBtn = new St.Button({
-          style_class: 'noir-island-radar-car',
-          can_focus: false,
-        });
-        carBtn.set_child(new St.Label({text: `🏎 ${name}`}));
-        carBtn.connect('clicked', () => {
-          this._playSfx('click');
-          win.activate(global.get_current_time());
-        });
-        this._radarCarsBox.add_child(carBtn);
+      const cars = winList.slice(0, 4);
+      for (let i = 0; i < cars.length; i += 2) {
+        const baris = new St.BoxLayout({style_class: 'noir-island-row'});
+        for (const win of cars.slice(i, i + 2)) {
+          const carBtn = new St.Button({
+            style_class: 'noir-island-radar-car',
+            can_focus: true,
+          });
+          carBtn.set_child(new St.Label({text: `🏎 ${this._winShortName(win)}`}));
+          carBtn.connect('clicked', () => {
+            this._playSfx('click');
+            win.activate(global.get_current_time());
+          });
+          baris.add_child(carBtn);
+        }
+        this._radarCarsBox.add_child(baris);
       }
     }
   }
@@ -4558,11 +4639,13 @@ export class Island {
   _fillIgnition() {
     if (this._igniteState === 'IGNITED') {
       this._igniteTitle.set_text('V6 HYBRID POWER UNIT ONLINE');
-      this._igniteSub.set_text('SISTEM DIOTORISASI · MODE RACE ACTIVE');
+      this._igniteHero.set_text('ON');
+      this._igniteSub.set_text('DIOTORISASI · MODE RACE ACTIVE');
       if (this._igniteBtn)
         this._igniteBtn.set_child(new St.Label({text: 'PIT STOP'}));
     } else {
       this._igniteTitle.set_text('SCUDERIA SECURITY · ENGINE START');
+      this._igniteHero.set_text('OFF');
       this._igniteSub.set_text('SIAPKAN SIDIK JARI / OTORISASI');
       if (this._igniteBtn)
         this._igniteBtn.set_child(new St.Label({text: 'START ENGINE'}));

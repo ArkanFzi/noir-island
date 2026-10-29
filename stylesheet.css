@@ -6,7 +6,20 @@
    di gnome-shell.css: "box-shadow: inset 0 0 0 1px ...").
    Rosso Corsa #da291c dipakai hanya untuk hal yang sedang terjadi (TIER 0):
    garis kunci saat hidup, titik hidup, rel progres, tombol play, tombol Buka,
-   rail prioritas saat ada notifikasi critical, dan badge antrean. */
+   rail prioritas saat ada notifikasi critical, dan badge antrean.
+
+   TOKEN. St tidak mendukung properti kustom CSS (var(--x) tidak di-parse),
+   jadi tabel ini adalah konvensi yang ditulis ulang di setiap blok, bukan
+   variabel. Menyimpang dari tabel = kartu terbaca sebagai sembilan desain
+   berbeda, dan itu persis yang membuat island terlihat murah.
+     Tipe     13 judul · 11 isi · 10 aksi · 9 label/kicker · 15 jam pill ·
+              18 angka utama
+     Ruang    16 tepi kiri-kanan kartu · 8 napas atas-bawah · 16 antar zona ·
+              14 sampul ke teks · 10 jarak antar anak · 8 dock ke tepi bawah
+     Bujur    tile 40x40 radius 10 · tombol radius 6 · sudut card 22
+     Warna    #f2f2f2 0.92 angka · 0.60 teks pendamping · 0.40 label ·
+              0.20 garis pemisah · sisanya netral, Rosso hanya untuk aksi
+     Kolom    label stat 104 rata kiri · angka stat rata kanan · zona C 208 */
 
 .noir-island {
   font-family: Inter;
@@ -22,13 +35,6 @@
   background-color: #da291c;
   height: 2px;
   box-shadow: 0 -1px 2px rgba(218, 41, 28, 0.45);
-}
-
-/* Padding horizontal hidup di baris, bukan di card, supaya rel progres dan rail
-   rosso bisa menyentuh tepi card. */
-.noir-island-pad {
-  padding: 0 14px;
-  spacing: 8px;
 }
 
 /* Pill dibungkus St.Button supaya klik di mana pun membukanya jadi card. Button
@@ -52,14 +58,94 @@
   box-shadow: none;
 }
 
+/* Padding horizontal hidup di baris, bukan di card, supaya rel progres dan rail
+   rosso bisa menyentuh tepi card. Hanya pill yang memakainya sekarang: dulu ada
+   dua blok .noir-island-pad dengan angka berbeda (14 lalu 12) dan yang pertama
+   tidak pernah terpakai. */
+.noir-island-pad {
+  padding: 0 12px;
+  spacing: 16px;
+}
+
+/* Baris kartu dash. Napas 8 px ke tepi panel dan ke dock, 16 px ke tepi kiri
+   kanan dan antar zona — sebelumnya 12/0/10, dan itulah yang membuat isi
+   menempel ke bingkai (terukur: padT=0 padB=0 isiKeDock=0). Tingginya dipatok
+   DASH_H di JS, jadi padding ini makan dari angka itu, bukan menggemukkan card
+   di luar hitungan. */
+.noir-island-dash {
+  padding: 8px 16px;
+  spacing: 16px;
+}
+
+/* Sampul 40 px ke kolom teks. Kelas sendiri karena dulu jarak ini ikut
+   .noir-island-row (10 px) yang dipakai baris lain dengan maksud berbeda. */
+.noir-island-info {
+  spacing: 14px;
+}
+
 .noir-island-row {
   spacing: 10px;
 }
 
+/* Zona C: kolom instrumen dengan lebar yang dipatok, jadi hairline dan tepi
+   kanan kartu jatuh di x yang sama untuk kesembilan menu. Tanpa patokan ini,
+   lebar kolom mengikuti isinya dan garis pemisah melompat-lompat saat user
+   berpindah menu — satu-satunya hal yang paling terlihat mata. */
+.noir-island-zone {
+  width: 208px;
+  spacing: 8px;
+}
+
+.noir-island-stat-col {
+  /* 28 + 6 + 18 + 6 + 18 = 76 px, tepat isi satu kartu tiga baris. */
+  spacing: 6px;
+}
+
+/* Baris label→angka. Lebar label dipatok pada actor, bukan dipaksa dari teks:
+   St tidak mengenal display:grid, dan inilah satu-satunya cara kolom angka
+   benar-benar rata antar baris. */
+.noir-island-stat {
+  spacing: 12px;
+}
+
+.noir-island-stat-label {
+  width: 104px;
+  font-family: Titillium Web;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+  color: rgba(242, 242, 242, 0.40);
+}
+
+.noir-island-stat-value {
+  font-family: Titillium Web;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: rgba(242, 242, 242, 0.92);
+}
+
+/* Angka utama kartu, sejajar dengan judul. Satu angka per kartu. */
+.noir-island-hero {
+  font-family: Titillium Web;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: #f5f5f5;
+}
+
 .noir-island-hairline {
   width: 1px;
-  background-color: rgba(255, 255, 255, 0.09);
-  margin: 9px 0;
+  background-color: rgba(255, 255, 255, 0.20);
+  margin: 12px 0;
+}
+
+/* Di dalam kartu tingginya dipatok, bukan dipangkas dari margin: margin membuat
+   garis ikut tinggi tetangga, jadi dia berubah panjang dan berpindah sumbu saat
+   user berpindah menu. Pill dan baris kontrol media tetap memakai margin. */
+.noir-island-hairline--card {
+  height: 44px;
+  margin: 0;
 }
 
 .noir-island-dot {
@@ -132,12 +218,13 @@
 }
 
 .noir-island-ctl {
-  spacing: 6px;
+  spacing: 8px;
+  y-align: center;
 }
 
 .noir-island-cover {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
   background-color: rgba(255, 255, 255, 0.05);
   background-repeat: no-repeat;
@@ -147,9 +234,8 @@
 }
 
 .noir-island-tile {
-  width: 36px;
-  height: 36px;
-  margin-left: 14px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
   background-color: rgba(255, 255, 255, 0.06);
   color: rgba(242, 242, 242, 0.72);
@@ -190,8 +276,8 @@
 }
 
 .noir-island-actions {
-  spacing: 6px;
-  margin-right: 14px;
+  spacing: 8px;
+  margin-right: 12px;
 }
 
 /* Kotak aksi kiriman notifikasi: cuma spacing, margin kolom sudah punya
@@ -202,8 +288,8 @@
 }
 
 .noir-island-btn {
-  padding: 4px 9px;
-  border-radius: 11px;
+  padding: 5px 10px;
+  border-radius: 6px;
   color: rgba(242, 242, 242, 0.80);
 }
 
@@ -291,38 +377,19 @@
 
 /* Weather Card (Maranello GT) */
 .noir-island-weather-tile {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
   background-color: rgba(255, 255, 255, 0.06);
-  color: #ffe600; /* Modena Yellow */
-}
-
-.noir-island-wtemp {
-  font-family: Titillium Web;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  color: #f5f5f5;
-  margin-right: 8px;
-}
-
-.noir-island-wrange {
-  font-family: Titillium Web;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  color: rgba(242, 242, 242, 0.50);
+  color: #fed300;
 }
 
 .noir-island-hourly {
-  spacing: 8px;
-  margin-right: 4px;
+  spacing: 10px;
 }
 
 .noir-island-hslot {
-  spacing: 2px;
-  padding: 0 4px;
+  spacing: 3px;
 }
 
 .noir-island-hslot-jam {
@@ -333,7 +400,7 @@
 }
 
 .noir-island-hslot-icon {
-  color: #ffe600; /* Modena Yellow */
+  color: #fed300;
 }
 
 .noir-island-hslot-temp {
@@ -354,11 +421,11 @@
 }
 
 .noir-island-cover--cockpit {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
-  border-radius: 9px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 10px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 2px 8px rgba(0, 0, 0, 0.6);
 }
 
@@ -405,11 +472,6 @@
   box-shadow: 0 0 4px rgba(254, 211, 0, 0.6);
 }
 
-.noir-island-media-dock {
-  margin-top: 2px;
-  margin-bottom: 1px;
-}
-
 /* F1 Telemetry Badges & Rev-Light Strip (Scuderia Cockpit) */
 .noir-island-f1-header {
   spacing: 6px;
@@ -419,11 +481,11 @@
 
 .noir-island-f1-badge {
   font-family: Titillium Web;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  padding: 0px 4px;
-  border-radius: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
   line-height: 1;
 }
 
@@ -491,120 +553,62 @@
 
 /* Cockpit Switcher Nav Bar */
 .noir-island-nav-box {
-  spacing: 2px;
-  y-align: center;
+  spacing: 4px;
 }
 
 /* Footer dock bersama. Semua kartu memakai satu dock ini, jadi posisinya tidak
-   pernah bergeser saat isi kartu berganti dan tidak ikut ter-wipe. */
+   pernah bergeser saat isi kartu berganti dan tidak ikut ter-wipe. Napas 8 px di
+   bawah dock harus dibayar oleh tinggi card: DOCK_PAD_B di JS memakai angka yang
+   sama, kalau tidak isinya terpotong diam-diam. */
 .noir-island-dock {
-  margin: 1px 0 2px;
+  margin-bottom: 8px;
 }
 
+/* Target sentuh 24x24. Sebelumnya 11 px dengan padding 2x4: sembilan tombol
+   harus dibidik satu per satu, dan itu terbaca sebagai deretan angka kecil. */
 .noir-island-nav-btn {
-  padding: 2px 4px;
-  border-radius: 5px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
   background-color: transparent;
-  color: #777777;
+  box-shadow: none;
+  color: rgba(242, 242, 242, 0.40);
+}
+
+/* Kelas per-menu dipertahankan (JS memakainya untuk menandai mode yang sedang
+   aktif), tapi warnanya tidak lagi ikut warna menu. Sembilan warna dalam satu
+   baris adalah cara tercepat membuat kartu terlihat keriting. */
+.noir-island-nav-btn--media,
+.noir-island-nav-btn--telemetry,
+.noir-island-nav-btn--timer,
+.noir-island-nav-btn--radar,
+.noir-island-nav-btn--drop,
+.noir-island-nav-btn--clip,
+.noir-island-nav-btn--cmd,
+.noir-island-nav-btn--radio,
+.noir-island-nav-btn--ignition,
+.noir-island-nav-btn--weather {
+  color: rgba(242, 242, 242, 0.40);
 }
 
 .noir-island-nav-btn:hover {
-  background-color: rgba(255, 255, 255, 0.15);
-  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: rgba(242, 242, 242, 0.92);
 }
 
+/* Mode aktif ditandai garis Rosso di kaki tombol, bukan kotak terang: yang
+   dipilih harus terbaca tanpa membuat seluruh dock ikut menyala. */
 .noir-island-nav-btn--active {
-  background-color: rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
-}
-
-/* Color-Coded Manettino Classes */
-.noir-island-nav-btn--media { color: #da291c; }
-.noir-island-nav-btn--media:hover, .noir-island-nav-btn--media.noir-island-nav-btn--active {
-  background-color: rgba(218, 41, 28, 0.3);
-  color: #ff4d40;
-  box-shadow: inset 0 0 0 1px #da291c;
-}
-
-.noir-island-nav-btn--telemetry { color: #fed300; }
-.noir-island-nav-btn--telemetry:hover, .noir-island-nav-btn--telemetry.noir-island-nav-btn--active {
-  background-color: rgba(254, 211, 0, 0.3);
-  color: #ffee55;
-  box-shadow: inset 0 0 0 1px #fed300;
-}
-
-.noir-island-nav-btn--timer { color: #ff7700; }
-.noir-island-nav-btn--timer:hover, .noir-island-nav-btn--timer.noir-island-nav-btn--active {
-  background-color: rgba(255, 119, 0, 0.3);
-  color: #ffa34d;
-  box-shadow: inset 0 0 0 1px #ff7700;
-}
-
-.noir-island-nav-btn--radar { color: #00e676; }
-.noir-island-nav-btn--radar:hover, .noir-island-nav-btn--radar.noir-island-nav-btn--active {
-  background-color: rgba(0, 230, 118, 0.3);
-  color: #69f0ae;
-  box-shadow: inset 0 0 0 1px #00e676;
-}
-
-.noir-island-nav-btn--drop { color: #ffb300; }
-.noir-island-nav-btn--drop:hover, .noir-island-nav-btn--drop.noir-island-nav-btn--active {
-  background-color: rgba(255, 179, 0, 0.3);
-  color: #ffe082;
-  box-shadow: inset 0 0 0 1px #ffb300;
-}
-
-.noir-island-nav-btn--clip { color: #e0e0e0; }
-.noir-island-nav-btn--clip:hover, .noir-island-nav-btn--clip.noir-island-nav-btn--active {
-  background-color: rgba(255, 255, 255, 0.25);
-  color: #ffffff;
-  box-shadow: inset 0 0 0 1px #ffffff;
-}
-
-.noir-island-nav-btn--cmd { color: #00f5d4; }
-.noir-island-nav-btn--cmd:hover, .noir-island-nav-btn--cmd.noir-island-nav-btn--active {
-  background-color: rgba(0, 245, 212, 0.3);
-  color: #70fff0;
-  box-shadow: inset 0 0 0 1px #00f5d4;
-}
-
-.noir-island-nav-btn--radio { color: #f72585; }
-.noir-island-nav-btn--radio:hover, .noir-island-nav-btn--radio.noir-island-nav-btn--active {
-  background-color: rgba(247, 37, 133, 0.3);
-  color: #ff70a6;
-  box-shadow: inset 0 0 0 1px #f72585;
-}
-
-.noir-island-nav-btn--ignition { color: #ffee32; }
-.noir-island-nav-btn--ignition:hover, .noir-island-nav-btn--ignition.noir-island-nav-btn--active {
-  background-color: rgba(255, 238, 50, 0.3);
-  color: #ffff88;
-  box-shadow: inset 0 0 0 1px #ffee32;
-}
-
-.noir-island-nav-btn--weather { color: #00b4d8; }
-.noir-island-nav-btn--weather:hover, .noir-island-nav-btn--weather.noir-island-nav-btn--active {
-  background-color: rgba(0, 180, 216, 0.3);
-  color: #90e0ef;
-  box-shadow: inset 0 0 0 1px #00b4d8;
-}
-
-/* F1 Telemetry Card */
-.noir-island-telem-tile {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background-color: rgba(254, 211, 0, 0.12);
-  color: #fed300;
-  box-shadow: inset 0 0 0 1px rgba(254, 211, 0, 0.35);
-  margin-right: 10px;
+  background-color: transparent;
+  box-shadow: inset 0 -2px 0 #da291c;
+  color: #f5f5f5;
 }
 
 /* 4-Tire F1 Thermal Heatmap */
 .noir-island-tyre-box {
-  spacing: 2px;
+  spacing: 3px;
   y-align: center;
-  margin-right: 6px;
 }
 
 /* Bingkai slot ban 3D. Latarnya tetap ada walau roda belum dibangun, supaya
@@ -612,7 +616,7 @@
 .noir-island-tyre-slot {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: 10px;
   background-color: rgba(20, 20, 20, 0.8);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
 }
@@ -620,18 +624,16 @@
 .noir-island-rev-slot {
   width: 150px;
   height: 12px;
-  margin: 1px 0;
 }
 
 .noir-island-fx-slot {
   width: 40px;
   height: 40px;
-  margin: 0 6px;
 }
 
 .noir-island-tyre-label {
   font-family: Titillium Web;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 700;
   color: #fed300;
 }
@@ -642,74 +644,53 @@
   color: rgba(254, 211, 0, 0.55);
 }
 
-.noir-island-radio-btn {
-  padding: 3px 6px;
-  border-radius: 5px;
-  background-color: rgba(255, 61, 0, 0.18);
-  color: #ff3d00;
-  box-shadow: inset 0 0 0 1px rgba(255, 61, 0, 0.45);
-}
-
-.noir-island-radio-btn:hover {
-  background-color: rgba(255, 61, 0, 0.32);
-  color: #ffffff;
-}
-
-.noir-island-telem-col {
-  spacing: 2px;
-}
-
-.noir-island-telem-turbo {
+/* Semua tombol aksi di zona C memakai bahasa yang sama: netral saat diam,
+   naik satu tingkat saat disentuh. Warna per-menu (hijau/oranye/pink) dulu
+   membuat satu kartu terbaca sebagai sembilan merek berbeda. */
+.noir-island-radio-btn,
+.noir-island-timer-btn,
+.noir-island-drop-btn,
+.noir-island-clip-btn,
+.noir-island-cmd-btn,
+.noir-island-radio-mute-btn,
+.noir-island-radar-car {
+  padding: 5px 10px;
+  border-radius: 6px;
+  background-color: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+  color: rgba(242, 242, 242, 0.85);
   font-family: Titillium Web;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  color: #00e676;
+  letter-spacing: 0.6px;
+}
+
+.noir-island-radio-btn:hover,
+.noir-island-timer-btn:hover,
+.noir-island-drop-btn:hover,
+.noir-island-clip-btn:hover,
+.noir-island-cmd-btn:hover,
+.noir-island-radio-mute-btn:hover,
+.noir-island-radar-car:hover {
+  background-color: rgba(218, 41, 28, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(218, 41, 28, 0.55);
+  color: #f5f5f5;
 }
 
 /* Ferrari Chronograph Lap Timer Card */
 .noir-island-timer-tile {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   background-color: rgba(218, 41, 28, 0.15);
   color: #da291c;
   box-shadow: inset 0 0 0 1px rgba(218, 41, 28, 0.45);
-  margin-right: 10px;
-}
-
-.noir-island-timer-digits {
-  font-family: Titillium Web;
-  font-size: 19px;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: 0.5px;
-}
-
-.noir-island-timer-tag {
-  font-family: Inter;
-  font-size: 9px;
-  font-weight: 700;
-  color: #fed300;
-  letter-spacing: 0.5px;
-}
-
-.noir-island-timer-btn {
-  padding: 4px 8px;
-  border-radius: 6px;
-  background-color: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.noir-island-timer-btn:hover {
-  background-color: rgba(218, 41, 28, 0.4);
 }
 
 .noir-island-timer-btn--play {
   background-color: #da291c;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   color: #ffffff;
-  box-shadow: 0 0 6px rgba(218, 41, 28, 0.6);
 }
 
 .noir-island-btn--round:active {
@@ -722,13 +703,12 @@
 
 /* Rosso Notch Drop Shelf */
 .noir-island-drop-tile {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   background-color: rgba(218, 41, 28, 0.15);
   color: #da291c;
   box-shadow: inset 0 0 0 1px rgba(218, 41, 28, 0.45);
-  margin-right: 10px;
 }
 
 .noir-island-drop-tile--active {
@@ -736,28 +716,14 @@
   box-shadow: 0 0 10px rgba(218, 41, 28, 0.7);
 }
 
-.noir-island-drop-btn {
-  padding: 4px 8px;
-  border-radius: 6px;
-  background-color: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.noir-island-drop-btn:hover {
-  background-color: rgba(218, 41, 28, 0.4);
-}
-
 /* Carbon Clipboard Stack */
 .noir-island-clip-tile {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   background-color: rgba(255, 255, 255, 0.08);
   color: #ffffff;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
-  margin-right: 10px;
 }
 
 .noir-island-clip-swatch {
@@ -768,124 +734,69 @@
   margin-right: 6px;
 }
 
-.noir-island-clip-btn {
-  padding: 4px 8px;
-  border-radius: 6px;
-  background-color: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.noir-island-clip-btn:hover {
-  background-color: rgba(254, 211, 0, 0.25);
-  color: #fed300;
-}
-
 /* Pit Command Bar */
 .noir-island-cmd-tile {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background-color: rgba(0, 230, 118, 0.12);
-  color: #00e676;
-  box-shadow: inset 0 0 0 1px rgba(0, 230, 118, 0.35);
-  margin-right: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.06);
+  color: rgba(242, 242, 242, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
 }
 
 .noir-island-cmd-output {
   font-family: monospace;
   font-size: 11px;
   font-weight: 700;
-  color: #00e676;
-}
-
-.noir-island-cmd-btn {
-  padding: 3px 6px;
-  border-radius: 5px;
-  background-color: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.noir-island-cmd-btn:hover {
-  background-color: rgba(0, 230, 118, 0.3);
-  color: #00e676;
+  color: rgba(242, 242, 242, 0.92);
 }
 
 /* Team Radio Cockpit */
 .noir-island-radio-tile {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   background-color: rgba(218, 41, 28, 0.18);
   color: #da291c;
   box-shadow: inset 0 0 0 1px rgba(218, 41, 28, 0.5);
-  margin-right: 10px;
 }
 
+/* Nilai stat TRANSMISI ikut merah hanya di baris ini: yang sedang berjalan
+   harus terlihat menyala, dan satu-satunya cara membacakannya adalah warna. */
 .noir-island-radio-live {
-  font-family: Titillium Web;
-  font-size: 11px;
-  font-weight: 700;
-  color: #fed300;
-  letter-spacing: 0.5px;
+  color: #da291c;
 }
 
-.noir-island-radio-mute-btn {
-  padding: 4px 8px;
-  border-radius: 6px;
-  background-color: rgba(218, 41, 28, 0.25);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
-  box-shadow: inset 0 0 0 1px rgba(218, 41, 28, 0.6);
+.noir-island-radio-live--muted {
+  color: rgba(242, 242, 242, 0.40);
 }
 
-.noir-island-radio-mute-btn:hover {
-  background-color: #da291c;
-}
-
+/* Satu-satunya keadaan tombol yang perlu warna: transmisi mati. Sisanya
+   tetap netral supaya Rosso hanya berarti "sedang terjadi". */
 .noir-island-radio-mute-btn--muted {
-  background-color: #555555;
-  color: #aaaaaa;
-  box-shadow: none;
+  background-color: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: rgba(242, 242, 242, 0.35);
 }
 
-/* Active Aero DRS Wing & Flame */
+/* Active Aero DRS Flame */
 .noir-island--turbo-flame {
   box-shadow: 0 0 12px rgba(218, 41, 28, 0.75), 0 0 24px rgba(254, 211, 0, 0.35);
-  border: 1px solid rgba(254, 211, 0, 0.85);
-}
-
-.noir-island-wing {
-  width: 4px;
-  height: 28px;
-  background-color: #222222;
-  border-radius: 2px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
-}
-
-.noir-island-wing--active {
-  background-color: #da291c;
-  box-shadow: 0 0 6px #da291c;
 }
 
 /* F1 G-Force Accelerometer Matrix */
 .noir-island-gforce-box {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   background-color: rgba(20, 20, 20, 0.8);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
-  margin-right: 10px;
 }
 
 .noir-island-gforce-ring {
-  width: 32px;
-  height: 32px;
-  border-radius: 16px;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
   box-shadow: inset 0 0 0 1px rgba(254, 211, 0, 0.4);
 }
 
@@ -899,45 +810,27 @@
 
 /* Track Map Mini-Radar */
 .noir-island-radar-tile {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background-color: rgba(0, 230, 118, 0.12);
-  color: #00e676;
-  box-shadow: inset 0 0 0 1px rgba(0, 230, 118, 0.35);
-  margin-right: 10px;
-}
-
-.noir-island-radar-track {
-  spacing: 4px;
-  y-align: center;
-}
-
-.noir-island-radar-car {
-  padding: 3px 6px;
-  border-radius: 5px;
-  background-color: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.06);
+  color: rgba(242, 242, 242, 0.85);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
 }
 
-.noir-island-radar-car:hover {
-  background-color: rgba(218, 41, 28, 0.35);
-  color: #fed300;
-  box-shadow: inset 0 0 0 1px #da291c;
+.noir-island-radar-track {
+  spacing: 6px;
+  y-align: center;
 }
 
 /* Ferrari Ignition Sudo HUD */
 .noir-island-ignite-tile {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   background-color: rgba(254, 211, 0, 0.18);
   color: #fed300;
   box-shadow: inset 0 0 0 1px rgba(254, 211, 0, 0.5);
-  margin-right: 10px;
 }
 
 .noir-island-ignite-btn {
