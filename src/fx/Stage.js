@@ -80,16 +80,29 @@ function spring(cur, target, dt, tau) {
 // (terverifikasi di shell-glsl-effect.c). Karena itu tiap preset harus punya
 // GType sendiri; kalau tidak, preset kedua akan diam-diam memakai shader
 // preset pertama.
+//
+// Nama kelasnya ikut membawa hash source-nya, bukan hanya id. GType tidak bisa
+// dibatalkan registrasi seumur proses shell, jadi nama berbasis id saja membuat
+// setiap iterasi shader baru diam-diam memakai kelas lama: dev reload maupun
+// upgrade tanpa logout tampak tidak mengubah apa pun di layar.
+function srcHash(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36);
+}
+
 function shaderType(preset) {
   if (REGISTERED.has(preset.id))
     return REGISTERED.get(preset.id);
 
-  const gtypeName = `${TYPE_PREFIX}${preset.id}`;
+  const gtypeName = `${TYPE_PREFIX}${preset.id}_${srcHash(`${preset.declarations}\n${preset.body}`)}`;
   const existing = GObject.type_from_name(gtypeName);
   if (existing) {
-    // Sisa enable sebelumnya di proses shell yang sama. Instance baru tetap
-    // bisa dibuat lewat GObject.Object.new; _init-nya memakai closure lama,
-    // yang isinya source yang sama karena id-nya sama.
+    // Build yang sama dimuat ulang (disable/enable cepat): source-nya identik,
+    // jadi kelas lama memang kelas yang benar.
     REGISTERED.set(preset.id, {gtype: existing, ctor: null});
     return REGISTERED.get(preset.id);
   }
