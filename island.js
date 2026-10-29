@@ -109,10 +109,9 @@ const WIPE_MS = 420;
 // Slot ban 3D di kartu telemetri. 40 px adalah batasnya: lebih besar dari itu
 // barisnya memakan ruang teks CPU/RAM yang sudah sempit.
 const TYRE_PX = 40;
-// Rev strip: 15 LED, jadi lebarnya ditentukan isi (15 x 10 + 14 x 2 + tepi),
-// bukan angka bulat yang kebetulan enak dilihat.
-const REV_W = 196;
-const REV_H = 26;
+const FX_PX = 40;
+const REV_W = 150;
+const REV_H = 12;
 // Suhu paket CPU yang dianggap mulai throttle. Di bawah ini strip tetap
 // berwarna zona tapi tidak berkedip.
 const REV_HOT_C = 90;
@@ -683,6 +682,8 @@ export class Island {
     // dimuat, jadi slotnya disembunyikan dan label suhu berdiri sendiri.
     if (this._tyreSlot)
       this._tyreSlot.visible = this._opt.fxMode !== 'off';
+    if (this._revSlot)
+      this._revSlot.visible = this._opt.fxMode === 'full';
     // Intro mobil hanya untuk mode full: di subtle jamnya tidak pernah
     // diganggu, karena subtle memang hanya untuk objek di dalam kartu.
     if (this._opt.fxMode === 'full') {
@@ -1078,9 +1079,16 @@ export class Island {
     btns.add_child(this._actBox);
     btns.add_child(this._btnOpen);
 
+    this._notifFxSlot = new St.Bin({
+      style_class: 'noir-island-fx-slot',
+      y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
+    });
+
     this._notifRow.add_child(this._rail);
     this._notifRow.add_child(this._iconBin);
     this._notifRow.add_child(ncol);
+    this._notifRow.add_child(this._notifFxSlot);
     this._notifRow.add_child(btns);
     this._cardBox.add_child(this._notifRow);
 
@@ -1252,7 +1260,17 @@ export class Island {
     });
     this._telemCpuTitle = this._label('noir-island-title');
     this._telemCpuSub = this._label('noir-island-line');
+    this._revSlot = new St.Widget({
+      style_class: 'noir-island-rev-slot',
+      layout_manager: new Clutter.BinLayout(),
+      x_align: Clutter.ActorAlign.START,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._revSlot.set_size(REV_W, REV_H);
+    this._revSlot.visible = this._opt.fxMode === 'full';
+
     telemCol1.add_child(this._telemCpuTitle);
+    telemCol1.add_child(this._revSlot);
     telemCol1.add_child(this._telemCpuSub);
 
     const telemInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
@@ -1335,6 +1353,12 @@ export class Island {
     const timerInfoBox = new St.BoxLayout({style_class: 'noir-island-row'});
     timerInfoBox.add_child(this._timerTile);
     timerInfoBox.add_child(timerCol1);
+    this._timerFxSlot = new St.Bin({
+      style_class: 'noir-island-fx-slot',
+      y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
+    });
+    timerInfoBox.add_child(this._timerFxSlot);
     this._timerCollapse.set_child(timerInfoBox);
 
     const timerCol2 = new St.BoxLayout({
@@ -2099,6 +2123,22 @@ export class Island {
   // Semua efek sekarang hidup di dalam kartu (ban) atau di slot jam (intro
   // mobil), jadi tidak ada satu baris pun di sini yang menyentuh rotation_*.
 
+  _syncFxTarget() {
+    if (!this._fx)
+      return;
+    const targetSlot = (this._timerRow?.visible && this._timerFxSlot)
+      ? this._timerFxSlot
+      : this._notifFxSlot;
+    if (!targetSlot)
+      return;
+    const w = this._fx.widget;
+    if (w.get_parent() !== targetSlot) {
+      if (w.get_parent())
+        w.get_parent().remove_child(w);
+      targetSlot.set_child(w);
+    }
+  }
+
   _buildFx() {
     if (this._fx || this._fxPending)
       return;
@@ -2131,8 +2171,8 @@ export class Island {
 
       const stage = new Stage({
         id: preset.id,
-        width: 96,
-        height: 96,
+        width: FX_PX,
+        height: FX_PX,
         preset,
         fps: this._opt.fxFps,
       });
@@ -2144,43 +2184,19 @@ export class Island {
 
       this._fx = stage;
       this._fxProbe = probe;
-      Main.layoutManager.addChrome(stage.widget, {affectsInputRegion: false});
-      this._placeFx();
-      // Probe langsung tampil (island tidak perlu bangun); badge menunggu
-      // kejadian, jadi widget-nya tetap tersembunyi setelah dibangun.
-      if (probe)
+      this._syncFxTarget();
+      // Probe langsung tampil; badge menunggu kejadian
+      if (probe) {
+        if (this._notifFxSlot)
+          this._notifFxSlot.visible = true;
         stage.setVisible(true);
+      }
       log(`noir-island: fx siap (${stage.backend})`);
     }).catch(e => {
       if (gen === this._fxGen)
         this._fxPending = false;
       log(`noir-island: fx dilewati: ${e.message}`);
     });
-  }
-
-  // Badge digantung di bawah tengah island. Posisinya ikut _place(), jadi ikut
-  // bergeser saat island melebar, kartu terbuka, atau monitor berubah.
-  _placeFx() {
-    if (!this._fx || !this._island)
-      return;
-    // Di bawah tengah island, bukan di kanannya: kartu notifikasi bisa selebar
-    // 570 px, dan badge yang menempel di ujung kanan terlihat lepas dari
-    // island-nya.
-    //
-    // Tinggi island dibaca SAAT INI, bukan saat _fxCelebrate dipanggil: kartu
-    // baru terbuka setelah _surface(), jadi posisi yang dihitung lebih awal
-    // membuat badge menumpuk di bawah pil dan kepalanya tertutup kartu.
-    const w = this._fx.widget.width || 96;
-    const x = Math.round(this._island.x + (this._island.width - w) / 2);
-    // Kalau strip sedang tampil, badge turun satu baris. Dua-duanya memakai
-    // titik yang sama di bawah kartu, dan menumpuknya membuat siluet kuda
-    // terpotong LED — terlihat seperti bug render, bukan seperti tumpang tindih.
-    const revH = this._rev?.widget.visible ? (this._rev.widget.height || REV_H) + 6 : 0;
-    const y = Math.round(this._island.y + this._island.height + 8 + revH);
-    const fx = this._fx.widget;
-    if (fx.x === x && fx.y === y)
-      return;
-    fx.set_position(x, y);
   }
 
   // Satu kejadian = satu tampil singkat. Tidak ada animasi yang menyala
@@ -2191,7 +2207,11 @@ export class Island {
     if (this._fullscreen)
       return;
     this._fxPulseUntil = monoMs() + 2600;
-    this._placeFx();
+    this._syncFxTarget();
+    if (this._notifFxSlot)
+      this._notifFxSlot.visible = !!this._notifRow?.visible;
+    if (this._timerFxSlot)
+      this._timerFxSlot.visible = !!this._timerRow?.visible;
     this._fx.setPulse(1);
     this._fx.setVisible(true);
   }
@@ -2214,28 +2234,38 @@ export class Island {
     if (this._opt.fxMode !== 'full' && !this._fxProbe) {
       this._fx.setVisible(false);
       this._fxPulseUntil = 0;
+      if (this._notifFxSlot) this._notifFxSlot.visible = false;
+      if (this._timerFxSlot) this._timerFxSlot.visible = false;
       return;
     }
 
     if (this._fxProbe) {
+      this._syncFxTarget();
+      if (this._notifFxSlot) this._notifFxSlot.visible = true;
       this._fx.setVisible(true);
       this._fx.setEnergy((this._cpuUsage || 0) / 100);
       return;
     }
 
-    if (!this._fxPulseUntil)
+    if (!this._fxPulseUntil) {
+      if (this._notifFxSlot) this._notifFxSlot.visible = false;
+      if (this._timerFxSlot) this._timerFxSlot.visible = false;
       return;
+    }
 
     const sisa = this._fxPulseUntil - monoMs();
     if (sisa <= 0) {
       this._fxPulseUntil = 0;
       this._fx.setPulse(0);
       this._fx.setVisible(false);
+      if (this._notifFxSlot) this._notifFxSlot.visible = false;
+      if (this._timerFxSlot) this._timerFxSlot.visible = false;
       return;
     }
-    // Redup bertahap, bukan mati mendadak: objek yang hilang seketika terbaca
-    // sebagai kedipan bug.
-    this._placeFx();
+    // Redup bertahap, bukan mati mendadak
+    this._syncFxTarget();
+    if (this._notifFxSlot) this._notifFxSlot.visible = !!this._notifRow?.visible;
+    if (this._timerFxSlot) this._timerFxSlot.visible = !!this._timerRow?.visible;
     this._fx.setPulse(Math.min(1, sisa / 2600));
     this._fx.setEnergy((this._cpuUsage || 0) / 100);
   }
@@ -2619,8 +2649,12 @@ export class Island {
       }
 
       this._rev = stage;
-      Main.layoutManager.addChrome(stage.widget, {affectsInputRegion: false});
-      this._placeRev();
+      // add_child, bukan set_child: _revSlot adalah St.Widget biasa (Clutter 14
+      // tidak punya set_child pada St.Widget — hanya St.Bin). Sebelum ini
+      // dipanggil, constructor melempar "set_child is not a function" dan strip
+      // mati tanpa pernah terlihat.
+      if (this._revSlot)
+        this._revSlot.add_child(stage.widget);
       this._syncRev();
       log(`noir-island: rev strip siap (${stage.backend})`);
     }).catch(e => {
@@ -2631,6 +2665,9 @@ export class Island {
   }
 
   _syncRev() {
+    if (this._revSlot)
+      this._revSlot.visible = this._opt.fxMode === 'full';
+
     if (!this._rev) {
       // Syarat bangun sama dengan syarat tampil: kalau tidak akan terlihat,
       // tidak ada gunanya membangun timer 30 fps.
@@ -2652,7 +2689,6 @@ export class Island {
 
     this._pushRev();
     this._rev.setVisible(true);
-    this._placeRev();
   }
 
   _pushRev() {
@@ -2661,18 +2697,6 @@ export class Island {
     this._rev.setUniform('uRpm', (this._cpuUsage || 0) / 100);
     this._rev.setUniform('uHot', (this._cpuTemp ?? 0) >= REV_HOT_C ? 1 : 0);
     this._rev.setEnergy((this._cpuUsage || 0) / 100);
-  }
-
-  _placeRev() {
-    if (!this._rev || !this._island)
-      return;
-    const w = this._rev.widget.width || REV_W;
-    const x = Math.round(this._island.x + (this._island.width - w) / 2);
-    const y = Math.round(this._island.y + this._island.height + 8);
-    const rv = this._rev.widget;
-    if (rv.x === x && rv.y === y)
-      return;
-    rv.set_position(x, y);
   }
 
   // ------------------------------------------------------------- ban 3D
@@ -2781,11 +2805,6 @@ export class Island {
     this._f1Pending = false;
 
     if (this._rev) {
-      try {
-        Main.layoutManager.removeChrome(this._rev.widget);
-      } catch (e) {
-        // Widget yang sudah tidak terdaftar bukan masalah saat pembongkaran.
-      }
       this._rev.destroy();
       this._rev = null;
     }
@@ -2803,11 +2822,6 @@ export class Island {
     if (!this._fx) {
       this._fxPending = false;
       return;
-    }
-    try {
-      Main.layoutManager.removeChrome(this._fx.widget);
-    } catch (e) {
-      // Widget yang sudah tidak terdaftar bukan masalah saat pembongkaran.
     }
     this._fx.destroy();
     this._fx = null;
@@ -2827,7 +2841,6 @@ export class Island {
       else
         this._syncHorizonRail(this._island.width || PILL_W, x);
     }
-    this._placeFx();
   }
 
   _syncHorizonRail(w, x) {
@@ -3187,10 +3200,6 @@ export class Island {
         this._island.set_size(curW, curH);
         this._island.set_position(curX, curY);
         this._syncHorizonRail(curW, curX);
-        // Strip ikut tumbuh bersama kartu. Kalau hanya mengandalkan tick,
-        // strip tergantung di posisi lama sampai setengah detik — persis
-        // selama morph, jadi terlihat lepas dari kartunya.
-        this._placeRev();
         const pw = Math.max(0, curW - 2 * PROG_INSET);
         this._progress.set_size(pw, PROGRESS_H);
         if (p >= 1) {
@@ -3198,7 +3207,6 @@ export class Island {
           this._island.set_size(w, h);
           this._island.set_position(x, y);
           this._syncHorizonRail(w, x);
-          this._placeRev();
           this._progress.set_size(this._progW, PROGRESS_H);
           return GLib.SOURCE_REMOVE;
         }
@@ -3208,7 +3216,6 @@ export class Island {
       this._island.set_size(w, h);
       this._island.set_position(x, y);
       this._syncHorizonRail(w, x);
-      this._placeRev();
       this._progress.set_size(this._progW, PROGRESS_H);
     }
 

@@ -67,12 +67,21 @@ float sdRoundExtrude(float d2d, float z, float h, float r) {
 `;
 
 export const LIGHTING = `
-// Normal dari turunan tengah; 4 sampel cukup untuk permukaan halus di ukuran island (<= 200 px).
+// Normal dari turunan, jalur tetrahedron: 4 panggilan sdScene, bukan 6 seperti
+// turunan tengah per-sumbu (komentar lama menyebut 4 sampel tapi kodenya 6).
+// Keempat arah membentuk tetrahedron beraturan dan jumlahnya nol, jadi suku
+// konstan sdScene terbuang sendiri. Ini tempat termurah memangkas biaya shader
+// karena sdScene tiap preset berisi belasan primitive.
 vec3 sdfNormal(vec3 p, float e) {
-  return normalize(vec3(
-    sdScene(p + vec3(e, 0.0, 0.0)) - sdScene(p - vec3(e, 0.0, 0.0)),
-    sdScene(p + vec3(0.0, e, 0.0)) - sdScene(p - vec3(0.0, e, 0.0)),
-    sdScene(p + vec3(0.0, 0.0, e)) - sdScene(p - vec3(0.0, 0.0, e))));
+  const vec2 k = vec2(1.0, -1.0) * 0.577358;
+  vec3 d1 = k.xyy;
+  vec3 d2 = k.yyx;
+  vec3 d3 = k.yxy;
+  vec3 d4 = k.xxx;
+  return normalize(d1 * sdScene(p + d1 * e) +
+                   d2 * sdScene(p + d2 * e) +
+                   d3 * sdScene(p + d3 * e) +
+                   d4 * sdScene(p + d4 * e));
 }
 
 // Bayangan lunak satu tap panjang

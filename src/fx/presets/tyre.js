@@ -70,22 +70,31 @@ const BODY = `
   vec3 ro = vec3(0.0, 0.0, 3.2);
   vec3 rd = normalize(vec3(p * 0.60, -1.6));
 
+  vec3 comp = compound(uTemp);
+
   float t = 0.0;
   float hit = 0.0;
   float minD = 1e5;
-  for (int i = 0; i < 44; i++) {
+  float tMin = 0.0;
+  for (int i = 0; i < 32; i++) {
     float d = sdScene(ro + rd * t);
-    minD = min(minD, d);
-    if (d < 0.0012) { hit = 1.0; break; }
-    t += d * 0.88;
+    if (d < minD) { minD = d; tMin = t; }
+    if (d < 0.0) { hit = 1.0; break; }
+    t += d;
     if (t > 5.0) break;
   }
 
-  vec3 comp = compound(uTemp);
+  // Sisi ban melengkung keluar; dengan hit-test biner tepinya jadi tangga 1 px
+  // di kotak 40 px. minD adalah jarak 3D terdekat sinar ke permukaan: di dalam
+  // bentuk ia negatif (cov = 1), di luar ia tumbuh tepat satu pixel di sekitar
+  // siluet. Pixel tepi yang meleset tetap diarsir, tapi di titik singgung
+  // terdekat dan dengan alpha = cov — coverage betulan, bukan epsilon ditebak.
+  float cov = hit > 0.5 ? 1.0 : aaCover(minD);
+
   vec4 outColor = vec4(0.0);
 
-  if (hit > 0.5) {
-    vec3 pos = ro + rd * t;
+  if (hit > 0.5 || cov > 0.0) {
+    vec3 pos = hit > 0.5 ? ro + rd * t : ro + rd * tMin;
     vec3 q = wheelSpace(pos);
     vec3 n = sdfNormal(pos, 0.0035);
     vec3 key = normalize(vec3(-0.45, 0.75, 0.60));
@@ -144,9 +153,9 @@ const BODY = `
       col = mix(col, metalCol, isRim);
     }
 
-    outColor = vec4(tonemap(col), 1.0);
+    outColor = vec4(finish(col, uv * uSize), cov);
   } else {
-    // Halo lembut sesuai warna compound
+    // Halo lembut sesuai warna compound, hanya di luar pita AA
     float halo = exp(-minD * 8.5) * 0.10;
     outColor = vec4(comp * halo, halo);
   }

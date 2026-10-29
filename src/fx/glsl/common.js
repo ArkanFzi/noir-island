@@ -47,23 +47,64 @@ float noise3(vec3 p) {
              mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y), f.z);
 }
 
-// Scuderia Ferrari Luxury Palette
-const vec3 ROSSO = vec3(0.855, 0.110, 0.080);        // Rosso Corsa vibrant
-const vec3 ROSSO_DEEP = vec3(0.420, 0.040, 0.030);   // Deep basecoat undertone
-const vec3 GIALLO = vec3(1.000, 0.820, 0.020);       // Modena Yellow
+// Scuderia Ferrari palette.
+//
+// Rosso Corsa itu Pantone 185 C (#E4002B, hue ~349 deg) — crimson dengan kanal
+// hijau nyaris nol. Nilai lama (0.855, 0.110, 0.080) = #DA1C14, hue ~3 deg:
+// Pantone 485 C, merah yang condong ke oranye. Dibanting ke G=0 supaya tonemap
+// tidak mengubahnya jadi karat: kurva per-kanal mendesaturasi merah jenuh lebih
+// dulu daripada kanal lain, dan kanal hijau 0.11 cukup untuk itu.
+const vec3 ROSSO = vec3(0.894, 0.000, 0.169);        // #E4002B — bodywork
+const vec3 ROSSO_SF25 = vec3(0.784, 0.063, 0.180);   // #C8102E — panel matte
+const vec3 ROSSO_DEEP = vec3(0.380, 0.000, 0.020);   // undertone basecoat
+const vec3 GIALLO = vec3(1.000, 0.914, 0.000);       // Giallo Modena #FFE900
 const vec3 CARBON = vec3(0.045, 0.045, 0.052);       // Matte prepreg carbon
 const vec3 TITANIUM = vec3(0.680, 0.700, 0.730);     // Brushed titanium
 const vec3 CREAM = vec3(0.965, 0.945, 0.910);        // Off-white highlight
+const vec3 OTTONE = vec3(0.804, 0.616, 0.235);       // Kuningan relief
+
+// Lebar satu pixel dalam satuan dunia. 'p' direntangkan 2.0 sepanjang sumbu y
+// (lihat pemetaan uv->p di tiap preset), jadi ini konstanta — bukan fwidth(),
+// yang tidak aman di GLSL ES 1.00 dan karenanya diguard oleh blur-my-shell
+// (render/shader/antialiasing.js). Preset tidak boleh mengasumsikan turunan
+// layar tersedia di shell ini.
+float aaW() {
+  return 2.0 / max(uSize.y, 1.0);
+}
+
+// Coverage tepi: menggantikan hit-test biner 'd < epsilon' yang membuat semua
+// objek bertangga. 0.5-geser supaya garis transisi ada di tengah tepinya.
+float aaCover(float d) {
+  return clamp(0.5 - d / aaW(), 0.0, 1.0);
+}
+
+// Dither statis 1/255. Gradien logam di kotak 40 px tanpa dither berpita, dan
+// pitanya ikut bergerak saat objek berputar.
+float dither(vec2 co) {
+  return (hash13(vec3(co, 1.0)) - 0.5) * (2.0 / 255.0);
+}
+
 
 // Fresnel Schlick approximation
 vec3 fresnelSchlick(float cosTheta, vec3 F0) {
   return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
 }
 
-// Studio / Cockpit ambient lighting gradient (cool sky above, dark asphalt below)
+// Lingkungan studio fotografi: dinding gelap, lantai merah Pantone yang
+// memantul, satu softbox sempit di atas. Logam membaca bentuknya dari
+// pantulan lingkungan, bukan dari lobe Blinn-Phong bundar — campurkan ini
+// sebagai warna solid (bukan vec3(0)) supaya titanium kuningan punya gradien
+// panjang yang bisa dibaca di 40 px.
 vec3 envAmbient(vec3 n) {
-  float up = n.y * 0.5 + 0.5;
-  return mix(vec3(0.025, 0.025, 0.030), vec3(0.120, 0.140, 0.170), up);
+  float up = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 col = mix(vec3(0.052, 0.020, 0.024), vec3(0.022, 0.024, 0.030), up);
+  // Softbox: pita sempit condong ke arah kunci, bukan kubah lebar.
+  float strip = smoothstep(0.30, 0.92, n.y) * smoothstep(0.55, 0.95, n.z);
+  col += CREAM * strip * 0.42;
+  // Isian lemah dari berlawanan supaya bayangan tidak menutup jadi hitam.
+  float fill = smoothstep(-0.20, 0.70, dot(n, normalize(vec3(0.60, -0.25, 0.55))));
+  col += vec3(0.070, 0.078, 0.092) * fill;
+  return col;
 }
 
 // Dual-specular lobe luxury car paint BRDF
@@ -88,12 +129,25 @@ vec3 carPaintBRDF(vec3 n, vec3 v, vec3 l, vec3 baseColor, float clearcoatRoughne
 }
 
 vec3 tonemap(vec3 c) {
-  // ACES-like filmic tonemap curve for rich contrast and vibrant highlights
-  const float a = 2.51;
-  const float b = 0.03;
-  const float c_coef = 2.43;
-  const float d = 0.59;
-  const float e = 0.14;
-  return clamp((c * (a * c + b)) / (c * (c_coef * c + d) + e), 0.0, 1.0);
+  // Kurva hanya pada luminance, chroma dibiarkan lewat. ACES per-kanal yang
+  // lama menekan kanal hijau merah jenuh jauh lebih keras daripada kanal
+  // birunya, jadi ROSSO (0.894,0,0.169) keluar sebagai karat oranye. Di objek
+  // 40 px hue adalah satu-satunya identitas yang tersisa.
+  vec3 s = max(vec3(0.0), c);
+  float lum = dot(s, vec3(0.2126, 0.7152, 0.0722));
+  float y = (lum * (2.51 * lum + 0.03)) / (lum * (2.43 * lum + 0.59) + 0.14);
+  float k = lum > 1e-4 ? y / lum : 0.0;
+  vec3 outc = s * k;
+  // Desaturasi dibatasi pada daerah yang benar-benar over-exposed; di
+  // bawahnya hue merah tetap merah.
+  return mix(outc, vec3(dot(outc, vec3(0.2126, 0.7152, 0.0722))),
+             smoothstep(0.85, 1.0, y) * 0.5);
+}
+
+// Pintu keluar tiap preset: tonemap lalu dither. Tanpa dither, gradien logam
+// yang lambat di atas 40 px kuantisasi jadi pita 1-2 levels yang ikut bergerak
+// saat relief miring — jauh lebih kelihatan daripada banding diam.
+vec3 finish(vec3 c, vec2 co) {
+  return clamp(tonemap(c) + dither(co), 0.0, 1.0);
 }
 `;
