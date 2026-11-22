@@ -742,6 +742,8 @@ export class Island {
     this._hudSlider = null;
     this._hudFill = null;
     this._hudLabel = null;
+    this._tachoSlot = null;
+    this._gantrySlot = null;
     this._state = null;
     this._level = null;
     this._shape = '';
@@ -1447,6 +1449,7 @@ export class Island {
       x_align: Clutter.ActorAlign.FILL,
       y_align: Clutter.ActorAlign.CENTER,
     });
+    this._tachoSlot = this._timerTile;
     this._timerIcon = new St.Icon({
       icon_name: 'preferences-system-time-symbolic',
       icon_size: 20,
@@ -2008,6 +2011,7 @@ export class Island {
       x_align: Clutter.ActorAlign.FILL,
       y_align: Clutter.ActorAlign.CENTER,
     });
+    this._gantrySlot = this._igniteTile;
     this._igniteIcon = new St.Icon({
       icon_name: 'security-high-symbolic',
       icon_size: 20,
@@ -2900,6 +2904,9 @@ export class Island {
   }
 
   _syncTacho() {
+    if (!this._tachoSlot || !this._tachoSlot.get_stage() || !this._tachoSlot.visible)
+      return;
+
     const on = this._opt.fxMode === 'full' &&
       !!this._timerRow?.visible && !this._fullscreen && !this._stowed;
 
@@ -2989,6 +2996,9 @@ export class Island {
   }
 
   _syncDrs() {
+    if (!this._drsSlot || !this._drsSlot.get_stage() || !this._drsSlot.visible)
+      return;
+
     const on = this._opt.fxMode === 'full' &&
       !!this._telemetryRow?.visible && !this._fullscreen && !this._stowed;
 
@@ -3058,6 +3068,9 @@ export class Island {
   }
 
   _syncGantry() {
+    if (!this._gantrySlot || !this._gantrySlot.get_stage() || !this._gantrySlot.visible)
+      return;
+
     const on = this._opt.fxMode === 'full' &&
       !!this._ignitionRow?.visible && !this._fullscreen && !this._stowed;
 
@@ -3176,6 +3189,9 @@ export class Island {
   }
 
   _syncTyre() {
+    if (!this._tyreSlot || !this._tyreSlot.get_stage() || !this._tyreSlot.visible)
+      return;
+
     if (!this._tyre) {
       if (this._telemetryRow?.visible && !this._fullscreen)
         this._buildTyre();
@@ -4168,7 +4184,7 @@ export class Island {
   }
 
   _showHud(type, value, icon, max = 100) {
-    if (!this._island || this._dead)
+    if (!this._island || this._dead || this._fullscreen)
       return;
 
     const normMax = max || 100;
@@ -4317,7 +4333,7 @@ export class Island {
   }
 
   _onDragMotion(dragEvent) {
-    if (this._dead || !this._island)
+    if (this._dead || !this._island || this._fullscreen)
       return DND.DragMotionResult.CONTINUE;
 
     const mon = this._monitor();
@@ -4438,6 +4454,8 @@ export class Island {
   }
 
   _addDroppedUris(uris) {
+    if (this._dead)
+      return;
     if (!uris || uris.length === 0)
       return;
     const newItems = uris.map(u => this._fileInfoFromUri(u));
@@ -5367,7 +5385,7 @@ export class Island {
       });
     }
     if (this._waveBars && this._waveBars.length > 0) {
-      const activeCount = Math.floor(ratio * (this._waveBars.length - 1));
+      const activeCount = Math.floor(ratio * this._waveBars.length) - 1;
       for (let i = 0; i < this._waveBars.length; i++) {
         if (i <= activeCount)
           this._waveBars[i].add_style_class_name('noir-island-wave-bar--active');
