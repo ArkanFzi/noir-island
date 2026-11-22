@@ -1449,3 +1449,80 @@
   background-color: #ffffff;
   color: #000000;
 }
+
+/* ==========================================================================
+   Apple Dynamic Island 3-Tier Media Layout & Tab Refinements
+   ========================================================================== */
+.noir-island-media-left {
+  spacing: 12px;
+  y-align: center;
+}
+
+.noir-island-media-right-stack {
+  spacing: 6px;
+  y-align: center;
+  x-align: end;
+}
+
+.noir-island-scrubber-row {
+  spacing: 10px;
+  y-align: center;
+  margin-top: 4px;
+  margin-bottom: 4px;
+  padding: 0 4px;
+}
+
+.noir-island-scrubber-time {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+  y-align: center;
+}
+
+.noir-island-scrubber-track {
+  height: 4px;
+  min-height: 4px;
+  border-radius: 2px;
+  background-color: rgba(255, 255, 255, 0.16);
+  y-align: center;
+}
+
+.noir-island-scrubber-fill {
+  height: 4px;
+  min-height: 4px;
+  border-radius: 2px;
+  background-color: #ffffff;
+}
+
+.noir-island-media-ctrls-row {
+  y-align: center;
+  margin-top: 2px;
+  margin-bottom: 2px;
+  padding: 0 4px;
+}
+
+.noir-island-media-ctrls-centered {
+  spacing: 14px;
+  y-align: center;
+  x-align: center;
+}
+
+/* Timer Countdown Progress Arc / Bar */
+.noir-island-timer-bar {
+  height: 3px;
+  min-height: 3px;
+  border-radius: 2px;
+  background-color: rgba(255, 255, 255, 0.12);
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+.noir-island-timer-fill {
+  height: 3px;
+  min-height: 3px;
+  border-radius: 2px;
+  background-color: #da291c;
+}
+

@@ -995,8 +995,8 @@ export class Island {
     this._cover.set_child(this._coverIcon);
     this._coverTile.add_child(this._cover);
 
-    // Center tile: Header badge, title/artist column, and interactive waveform scrubber
-    const centerTile = new St.BoxLayout({
+    // Metadata column: Micro-badge LIVE dot, title, and artist stack
+    const metaCol = new St.BoxLayout({
       vertical: true,
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
@@ -1012,9 +1012,9 @@ export class Island {
       text: '🔴 LIVE',
     });
     badgeRow.add_child(this._mHeaderBadge);
-    centerTile.add_child(badgeRow);
+    metaCol.add_child(badgeRow);
 
-    const metaCol = new St.BoxLayout({
+    const titleStack = new St.BoxLayout({
       vertical: true,
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
@@ -1023,9 +1023,9 @@ export class Island {
     this._mArtist = this._label('noir-island-line');
     this._mAlbum = this._label('noir-island-faint');
     this._mAlbum.visible = false;
-    metaCol.add_child(this._mTitle);
-    metaCol.add_child(this._mArtist);
-    metaCol.add_child(this._mAlbum);
+    titleStack.add_child(this._mTitle);
+    titleStack.add_child(this._mArtist);
+    titleStack.add_child(this._mAlbum);
 
     this._mediaCollapse = new St.Button({
       style_class: 'noir-island-pillbtn',
@@ -1034,19 +1034,35 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
       can_focus: false,
     });
-    this._mediaCollapse.set_child(metaCol);
+    this._mediaCollapse.set_child(titleStack);
     this._mediaCollapse.connect('clicked', () => this._collapse());
-    centerTile.add_child(this._mediaCollapse);
+    metaCol.add_child(this._mediaCollapse);
+
+    const leftBox = new St.BoxLayout({
+      style_class: 'noir-island-media-left',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    leftBox.add_child(this._coverTile);
+    leftBox.add_child(metaCol);
+
+    // Right stack: Animated waveform visualizer directly above sleek audio output device pill
+    const rightStack = new St.BoxLayout({
+      vertical: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
+      style_class: 'noir-island-media-right-stack',
+    });
 
     this._waveScrubber = new St.BoxLayout({
       style_class: 'noir-island-wave-scrubber noir-island-wave',
-      x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
       reactive: true,
       track_hover: true,
     });
 
-    const WAVE_PATTERN = [4, 8, 12, 16, 10, 6, 14, 12, 8, 10, 16, 14, 8, 6, 12, 16, 10, 14, 8, 6, 10, 14, 12, 8, 16, 10, 6, 12, 14, 8, 6, 4];
+    const WAVE_PATTERN = [4, 8, 12, 16, 10, 6, 14, 12, 8, 10, 16, 14, 8, 6, 12, 16, 10, 14, 8, 6, 10, 14, 12, 8];
     this._waveBars = [];
     for (let i = 0; i < WAVE_PATTERN.length; i++) {
       const bar = new St.Widget({
@@ -1057,60 +1073,93 @@ export class Island {
       this._waveBars.push(bar);
       this._waveScrubber.add_child(bar);
     }
-
     this._waveScrubber.connect('button-press-event', (a, e) => this._seekAt(e, this._waveScrubber));
-    this._waveScrubber.connect('notify::hover', () => {
-      if (!this._waveScrubber.hover) {
-        const player = this._pick();
-        if (player) this._updateProgress(player);
-      }
-    });
-    this._waveScrubber.connect('motion-event', (a, e) => {
-      const player = this._pick();
-      if (!player || !player.meta?.length) return Clutter.EVENT_PROPAGATE;
-      const [ax] = this._waveScrubber.get_transformed_position();
-      const lebar = this._waveScrubber.get_allocation_box().get_width();
-      if (lebar <= 0) return Clutter.EVENT_PROPAGATE;
-      const [x] = e.get_coords();
-      const ratio = Math.min(1, Math.max(0, (x - ax) / lebar));
-      const targetSec = ratio * player.meta.length;
-      this._time.set_text(`${mmss(targetSec)} / ${mmss(player.meta.length)}`);
-      return Clutter.EVENT_PROPAGATE;
-    });
-    centerTile.add_child(this._waveScrubber);
 
-    // Right tile: Audio Output device pill, tabular time, and Apple circular transport controls
-    const rightTile = new St.BoxLayout({
-      vertical: true,
-      y_align: Clutter.ActorAlign.CENTER,
-      x_align: Clutter.ActorAlign.END,
-      style_class: 'noir-island-ios-right',
-    });
-
-    const statusRow = new St.BoxLayout({
-      style_class: 'noir-island-ios-badge-row',
-      y_align: Clutter.ActorAlign.CENTER,
-      x_align: Clutter.ActorAlign.END,
-    });
     this._devicePill = new St.Label({
       style_class: 'noir-island-apple-pill',
       text: 'Speaker',
+      x_align: Clutter.ActorAlign.END,
     });
-    statusRow.add_child(this._devicePill);
 
-    this._time = new St.Label({
-      style_class: 'noir-island-apple-pill noir-island-tabular',
+    rightStack.add_child(this._waveScrubber);
+    rightStack.add_child(this._devicePill);
+
+    // Tier 1: Top Bento Row (Left Cover + Title/Artist & Right Waveform + Device Pill)
+    const topRow = new St.BoxLayout({
+      style_class: 'noir-island-media-top',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    topRow.add_child(leftBox);
+    topRow.add_child(rightStack);
+
+    // Tier 2: Middle Row (Elapsed Time + Full-Width 4px Scrubber Bar + Total Duration)
+    const middleRow = new St.BoxLayout({
+      style_class: 'noir-island-scrubber-row',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
+    this._timeElapsed = new St.Label({
+      style_class: 'noir-island-scrubber-time noir-island-tabular',
+      text: '0:00',
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._noEllipsis(this._timeElapsed);
+
+    this._timeTotal = new St.Label({
+      style_class: 'noir-island-scrubber-time noir-island-tabular',
+      text: '0:00',
       y_align: Clutter.ActorAlign.CENTER,
       x_align: Clutter.ActorAlign.END,
     });
-    this._noEllipsis(this._time);
-    statusRow.add_child(this._time);
-    rightTile.add_child(statusRow);
+    this._noEllipsis(this._timeTotal);
 
+    this._time = new St.Label({ visible: false }); // Dormant reference for compatibility
+
+    this._scrubberTrack = new St.Widget({
+      layout_manager: new Clutter.BinLayout(),
+      style_class: 'noir-island-scrubber-track',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      reactive: true,
+      track_hover: true,
+    });
+    this._scrubberFill = new St.Widget({
+      style_class: 'noir-island-scrubber-fill',
+      x_align: Clutter.ActorAlign.START,
+      y_align: Clutter.ActorAlign.FILL,
+    });
+    this._scrubberFill.set_size(0, 4);
+    this._scrubberTrack.add_child(this._scrubberFill);
+
+    this._scrubberTrack.connect('button-press-event', (a, e) => {
+      this._seekAt(e, this._scrubberTrack);
+      return Clutter.EVENT_STOP;
+    });
+
+    middleRow.add_child(this._timeElapsed);
+    middleRow.add_child(this._scrubberTrack);
+    middleRow.add_child(this._timeTotal);
+
+    // Tier 3: Control Row (Centered Minimalist Playback Controls + Far-Right More Button)
     const ctrlsRow = new St.BoxLayout({
-      style_class: 'noir-island-ios-ctrls',
+      style_class: 'noir-island-media-ctrls-row',
+      x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
+    });
+
+    const leftSpacer = new St.Widget({ x_expand: true });
+    const rightSpacerBox = new St.BoxLayout({
+      x_expand: true,
       x_align: Clutter.ActorAlign.END,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
+    const centeredControls = new St.BoxLayout({
+      style_class: 'noir-island-media-ctrls-centered',
+      y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.CENTER,
     });
 
     this._btnPrev = this._iconButton('media-skip-backward-symbolic',
@@ -1122,23 +1171,16 @@ export class Island {
     this._btnMore = this._iconButton('open-menu-symbolic',
       () => {}, 'noir-island-ios-nav-btn');
 
-    ctrlsRow.add_child(this._btnPrev);
-    ctrlsRow.add_child(this._btnPlay);
-    ctrlsRow.add_child(this._btnNext);
-    ctrlsRow.add_child(this._btnMore);
-    rightTile.add_child(ctrlsRow);
+    centeredControls.add_child(this._btnPrev);
+    centeredControls.add_child(this._btnPlay);
+    centeredControls.add_child(this._btnNext);
+    rightSpacerBox.add_child(this._btnMore);
 
-    // Tier 1: Top Bento Row (Left Cover Tile + Center Meta Tile + Right iOS Controls Tile)
-    const topRow = new St.BoxLayout({
-      style_class: 'noir-island-media-top',
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    topRow.add_child(this._coverTile);
-    topRow.add_child(centerTile);
-    topRow.add_child(rightTile);
+    ctrlsRow.add_child(leftSpacer);
+    ctrlsRow.add_child(centeredControls);
+    ctrlsRow.add_child(rightSpacerBox);
 
-    // Tier 2: Dedicated Full-Width Bottom Strip (Synced Lyrics or Ambient Status)
+    // Tier 4: Dedicated Full-Width Bottom Strip (Synced Lyrics or Ambient Status)
     this._lyricRow = new St.BoxLayout({
       style_class: 'noir-island-lyric-strip noir-island-media-bottom',
       x_expand: true,
@@ -1175,6 +1217,8 @@ export class Island {
     this._lyricRow.add_child(this._lyricEq);
 
     this._mediaRow.add_child(topRow);
+    this._mediaRow.add_child(middleRow);
+    this._mediaRow.add_child(ctrlsRow);
     this._mediaRow.add_child(this._lyricRow);
     this._cardBox.add_child(this._mediaRow);
 
@@ -1512,6 +1556,21 @@ export class Island {
     this._timerStateText = timerStat.value;
     timerCol1.add_child(timerHead.row);
     timerCol1.add_child(timerStat.row);
+
+    this._timerProgTrack = new St.Widget({
+      layout_manager: new Clutter.BinLayout(),
+      style_class: 'noir-island-timer-bar',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._timerProgFill = new St.Widget({
+      style_class: 'noir-island-timer-fill',
+      x_align: Clutter.ActorAlign.START,
+      y_align: Clutter.ActorAlign.FILL,
+    });
+    this._timerProgFill.set_size(0, 3);
+    this._timerProgTrack.add_child(this._timerProgFill);
+    timerCol1.add_child(this._timerProgTrack);
 
     this._timerFxSlot = new St.Bin({
       style_class: 'noir-island-fx-slot',
@@ -5549,6 +5608,10 @@ export class Island {
     // Dead reckoning tidak boleh melampaui panjang trek: sampel Position bisa
     // tertinggal satu tick, dan "44:17 / 4:04" lebih buruk daripada diam di 4:04.
     elapsed = Math.max(0, m.length ? Math.min(elapsed, m.length) : elapsed);
+    if (this._timeElapsed)
+      this._timeElapsed.set_text(mmss(elapsed));
+    if (this._timeTotal)
+      this._timeTotal.set_text(m.length ? mmss(m.length) : '--:--');
     this._time.set_text(m.length
       ? `${mmss(elapsed)} / ${mmss(m.length)}` : mmss(elapsed));
     const ratio = m.length ? Math.min(1, Math.max(0, elapsed / m.length)) : 0;
@@ -5561,6 +5624,16 @@ export class Island {
         duration: TICK_MS,
         mode: Clutter.AnimationMode.LINEAR,
       });
+    }
+    if (this._scrubberFill && this._scrubberTrack) {
+      const trackW = this._scrubberTrack.get_allocation_box().get_width();
+      if (trackW > 0) {
+        this._scrubberFill.ease({
+          width: Math.round(trackW * ratio),
+          duration: TICK_MS,
+          mode: Clutter.AnimationMode.LINEAR,
+        });
+      }
     }
     if (this._waveBars && this._waveBars.length > 0) {
       const activeCount = Math.floor(ratio * this._waveBars.length) - 1;
@@ -5984,10 +6057,12 @@ export class Island {
     if (this._timerRunning)
       elapsed += monoMs() - this._timerStart;
 
+    let ratio = 0;
     if (this._timerMode === 'pomodoro') {
       const POMO_TOTAL = 25 * 60 * 1000;
       const remainMs = Math.max(0, POMO_TOTAL - elapsed);
       const remainSec = Math.floor(remainMs / 1000);
+      ratio = Math.min(1, Math.max(0, remainMs / POMO_TOTAL));
       if (remainSec === 0) {
         if (!this._pomoDone) {
           this._pomoDone = true;
@@ -6001,8 +6076,20 @@ export class Island {
     } else {
       const sec = Math.floor(elapsed / 1000);
       const ms = Math.floor((elapsed % 1000) / 100);
+      ratio = (sec % 60) / 60;
       this._timerModeLabel.set_text('CHRONOGRAPH');
       this._timerTimeLabel.set_text(`${mmss(sec)}.${ms}`);
+    }
+
+    if (this._timerProgFill && this._timerProgTrack) {
+      const trackW = this._timerProgTrack.get_allocation_box().get_width();
+      if (trackW > 0) {
+        this._timerProgFill.ease({
+          width: Math.round(trackW * ratio),
+          duration: TICK_MS,
+          mode: Clutter.AnimationMode.LINEAR,
+        });
+      }
     }
 
     // Angka saja tidak menjawab pertanyaan yang muncul setelah melirik kartu:
