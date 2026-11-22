@@ -484,6 +484,7 @@ export class Island {
 
     this._buildIsland();
     this._buildFx();
+    this._buildNotchWings();
     Main.layoutManager.addChrome(this._island, {affectsInputRegion: false, trackFullscreen: true});
     this._active = false;
     this._island.visible = false;
@@ -727,6 +728,16 @@ export class Island {
       this._railRight.destroy();
       this._railRight = null;
     }
+    if (this._notchWingLeft) {
+      Main.layoutManager.removeChrome(this._notchWingLeft);
+      this._notchWingLeft.destroy();
+      this._notchWingLeft = null;
+    }
+    if (this._notchWingRight) {
+      Main.layoutManager.removeChrome(this._notchWingRight);
+      this._notchWingRight.destroy();
+      this._notchWingRight = null;
+    }
     // Efek 3D dibongkar SEBELUM island. Island adalah induk dari widget ban,
     // strip, dan Cavallino, jadi kalau island di-destroy lebih dulu, stage 3D
     // memanggil remove_effect/destroy pada widget yang sudah dilepas C dan
@@ -938,10 +949,10 @@ export class Island {
     });
     this._mediaRow.set_clip_to_allocation(true);
 
-    // Left tile: Square squircle album artwork (48x48) with rounded corners (13px)
+    // Left tile: Square squircle album artwork (56x56) with rounded corners (14px)
     this._coverTile = new St.Widget({
       layout_manager: new Clutter.BinLayout(),
-      style_class: 'noir-island-bento-tile noir-island-cover-tile',
+      style_class: 'noir-island-apple-surface noir-island-cover-tile',
       x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
     });
@@ -989,7 +1000,7 @@ export class Island {
       vertical: true,
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
-      style_class: 'noir-island-bento-tile noir-island-media-meta',
+      style_class: 'noir-island-media-meta',
     });
 
     const badgeRow = new St.BoxLayout({
@@ -997,8 +1008,8 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._mHeaderBadge = new St.Label({
-      style_class: 'noir-island-ios-badge noir-island-ios-badge--ferrari',
-      text: '🔴 SCUDERIA',
+      style_class: 'noir-island-apple-pill',
+      text: '🔴 LIVE',
     });
     badgeRow.add_child(this._mHeaderBadge);
     centerTile.add_child(badgeRow);
@@ -1068,21 +1079,33 @@ export class Island {
     });
     centerTile.add_child(this._waveScrubber);
 
-    // Right tile: Elapsed/total time pill badge and Apple circular transport controls
+    // Right tile: Audio Output device pill, tabular time, and Apple circular transport controls
     const rightTile = new St.BoxLayout({
       vertical: true,
       y_align: Clutter.ActorAlign.CENTER,
       x_align: Clutter.ActorAlign.END,
-      style_class: 'noir-island-bento-tile noir-island-ios-right',
+      style_class: 'noir-island-ios-right',
     });
 
+    const statusRow = new St.BoxLayout({
+      style_class: 'noir-island-ios-badge-row',
+      y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
+    });
+    this._devicePill = new St.Label({
+      style_class: 'noir-island-apple-pill',
+      text: 'Speaker',
+    });
+    statusRow.add_child(this._devicePill);
+
     this._time = new St.Label({
-      style_class: 'noir-island-ios-badge noir-island-wave-time',
+      style_class: 'noir-island-apple-pill noir-island-tabular',
       y_align: Clutter.ActorAlign.CENTER,
       x_align: Clutter.ActorAlign.END,
     });
     this._noEllipsis(this._time);
-    rightTile.add_child(this._time);
+    statusRow.add_child(this._time);
+    rightTile.add_child(statusRow);
 
     const ctrlsRow = new St.BoxLayout({
       style_class: 'noir-island-ios-ctrls',
@@ -1096,10 +1119,13 @@ export class Island {
       () => this._transport('PlayPause'), 'noir-island-ios-circle-btn');
     this._btnNext = this._iconButton('media-skip-forward-symbolic',
       () => this._transport('Next'), 'noir-island-ios-nav-btn');
+    this._btnMore = this._iconButton('open-menu-symbolic',
+      () => {}, 'noir-island-ios-nav-btn');
 
     ctrlsRow.add_child(this._btnPrev);
     ctrlsRow.add_child(this._btnPlay);
     ctrlsRow.add_child(this._btnNext);
+    ctrlsRow.add_child(this._btnMore);
     rightTile.add_child(ctrlsRow);
 
     // Tier 1: Top Bento Row (Left Cover Tile + Center Meta Tile + Right iOS Controls Tile)
@@ -1334,7 +1360,7 @@ export class Island {
 
     // 3 Clean Bento Pill Tiles: CPU, RAM, Network
     const cpuPill = new St.BoxLayout({
-      style_class: 'noir-island-bento-tile noir-island-telem-pill',
+      style_class: 'noir-island-apple-surface noir-island-telem-pill',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
     });
@@ -1345,11 +1371,11 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
     });
     const cpuLabel = new St.Label({
-      style_class: 'noir-island-telem-label',
+      style_class: 'noir-island-sub-label',
       text: 'CPU',
     });
     this._telemHero = this._noEllipsis(new St.Label({
-      style_class: 'noir-island-telem-value',
+      style_class: 'noir-island-hero-val noir-island-tabular',
       text: '0%',
     }));
     this._telemCpuTitle = this._label('noir-island-telem-sub');
@@ -1361,7 +1387,7 @@ export class Island {
     cpuPill.add_child(cpuMeta);
 
     const ramPill = new St.BoxLayout({
-      style_class: 'noir-island-bento-tile noir-island-telem-pill',
+      style_class: 'noir-island-apple-surface noir-island-telem-pill',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
     });
@@ -1372,11 +1398,11 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
     });
     const ramLabel = new St.Label({
-      style_class: 'noir-island-telem-label',
+      style_class: 'noir-island-sub-label',
       text: 'RAM',
     });
     this._telemRamHero = this._noEllipsis(new St.Label({
-      style_class: 'noir-island-telem-value',
+      style_class: 'noir-island-hero-val noir-island-tabular',
       text: '0%',
     }));
     this._telemRamText = this._label('noir-island-telem-sub');
@@ -1388,7 +1414,7 @@ export class Island {
     ramPill.add_child(ramMeta);
 
     const netPill = new St.BoxLayout({
-      style_class: 'noir-island-bento-tile noir-island-telem-pill',
+      style_class: 'noir-island-apple-surface noir-island-telem-pill',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
     });
@@ -1399,11 +1425,11 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
     });
     const netLabel = new St.Label({
-      style_class: 'noir-island-telem-label',
+      style_class: 'noir-island-sub-label',
       text: 'NETWORK',
     });
     this._telemTurboText = this._noEllipsis(new St.Label({
-      style_class: 'noir-island-telem-value',
+      style_class: 'noir-island-hero-val noir-island-tabular',
       text: '0K/s',
     }));
     this._telemNetSub = this._label('noir-island-telem-sub');
@@ -1481,6 +1507,7 @@ export class Island {
     const timerHead = this._titleRow();
     this._timerModeLabel = timerHead.title;
     this._timerTimeLabel = timerHead.hero;
+    this._timerTimeLabel.add_style_class_name('noir-island-hero-time noir-island-tabular');
     const timerStat = this._stat('STATUS');
     this._timerStateText = timerStat.value;
     timerCol1.add_child(timerHead.row);
@@ -1499,7 +1526,7 @@ export class Island {
       x_align: Clutter.ActorAlign.END,
     });
     this._timerModeBtn = new St.Button({
-      style_class: 'noir-island-timer-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._timerModeBtn.set_child(new St.Label({text: 'MODE'}));
@@ -1512,7 +1539,7 @@ export class Island {
     });
 
     this._timerResetBtn = new St.Button({
-      style_class: 'noir-island-timer-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._timerResetBtn.set_child(new St.Label({text: 'RESET'}));
@@ -1524,7 +1551,7 @@ export class Island {
     });
 
     this._timerPlayBtn = new St.Button({
-      style_class: 'noir-island-btn--round noir-island-timer-btn--play',
+      style_class: 'noir-island-ios-circle-btn',
       can_focus: true,
     });
     this._timerPlayBtn.set_child(new St.Icon({
@@ -1649,21 +1676,21 @@ export class Island {
     });
 
     this._dropOpenBtn = new St.Button({
-      style_class: 'noir-island-drop-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._dropOpenBtn.set_child(new St.Label({text: 'BUKA DI FILES'}));
     this._dropOpenBtn.connect('clicked', () => this._openDropped());
 
     this._dropCopyBtn = new St.Button({
-      style_class: 'noir-island-drop-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._dropCopyBtn.set_child(new St.Label({text: 'SALIN PATH'}));
     this._dropCopyBtn.connect('clicked', () => this._copyDroppedPath());
 
     this._dropClearBtn = new St.Button({
-      style_class: 'noir-island-drop-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._dropClearBtn.set_child(new St.Label({text: 'BERSIHKAN'}));
@@ -1738,7 +1765,7 @@ export class Island {
       x_align: Clutter.ActorAlign.END,
     });
     this._clipCopyBtn = new St.Button({
-      style_class: 'noir-island-clip-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._clipCopyBtn.set_child(new St.Label({text: 'SALIN'}));
@@ -1750,7 +1777,7 @@ export class Island {
     });
 
     this._clipClearBtn = new St.Button({
-      style_class: 'noir-island-clip-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._clipClearBtn.set_child(new St.Label({text: 'HAPUS'}));
@@ -1814,21 +1841,21 @@ export class Island {
       x_align: Clutter.ActorAlign.END,
     });
     const cmdGitBtn = new St.Button({
-      style_class: 'noir-island-cmd-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     cmdGitBtn.set_child(new St.Label({text: 'GIT'}));
     cmdGitBtn.connect('clicked', () => this._execCmd('git'));
 
     const cmdIpBtn = new St.Button({
-      style_class: 'noir-island-cmd-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     cmdIpBtn.set_child(new St.Label({text: 'IP'}));
     cmdIpBtn.connect('clicked', () => this._execCmd('ip'));
 
     const cmdAudioBtn = new St.Button({
-      style_class: 'noir-island-cmd-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     cmdAudioBtn.set_child(new St.Label({text: 'PW-RST'}));
@@ -1891,7 +1918,7 @@ export class Island {
       x_align: Clutter.ActorAlign.END,
     });
     this._radioMuteBtn = new St.Button({
-      style_class: 'noir-island-radio-mute-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._radioMuteLabel = new St.Label({text: 'MUTE'});
@@ -1910,7 +1937,7 @@ export class Island {
     });
 
     this._radioBriefBtn = new St.Button({
-      style_class: 'noir-island-radio-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._radioBriefBtn.set_child(new St.Label({text: '🌸 BRIEF'}));
@@ -1922,7 +1949,7 @@ export class Island {
     });
 
     this._radioAuditBtn = new St.Button({
-      style_class: 'noir-island-radio-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._radioAuditBtn.set_child(new St.Label({text: '🔧 AUDIT'}));
@@ -1938,7 +1965,7 @@ export class Island {
     radioCol2.add_child(this._radioMuteBtn);
 
     this._radioBoxBtn = new St.Button({
-      style_class: 'noir-island-radio-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._radioBoxBtn.set_child(new St.Label({text: 'BOX BOX'}));
@@ -2056,7 +2083,7 @@ export class Island {
       x_align: Clutter.ActorAlign.END,
     });
     this._igniteBtn = new St.Button({
-      style_class: 'noir-island-ignite-btn',
+      style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
     this._igniteBtn.set_child(new St.Label({text: 'START ENGINE'}));
@@ -2203,39 +2230,36 @@ export class Island {
   }
 
   _buildPillTabs() {
-    const box = new St.BoxLayout({
-      style_class: 'noir-island-pill-tabs',
+    const dockContainer = new St.BoxLayout({
+      style_class: 'noir-island-dock-container',
       x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
       visible: false,
     });
+
+    const box = new St.BoxLayout({
+      style_class: 'noir-island-floating-dock',
+      x_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
     this._pillTabBtns = new Map();
     for (const item of NAV_ITEMS) {
       const btn = new St.Button({
-        style_class: `noir-island-pill-tab noir-island-pill-tab--${item.id}`,
+        style_class: `noir-island-dock-item noir-island-dock-item--${item.id}`,
         can_focus: false,
+        track_hover: true,
       });
-      const inner = new St.BoxLayout({
-        style_class: 'noir-island-pill-tab-inner',
-        y_align: Clutter.ActorAlign.CENTER,
-      });
-      inner.add_child(new St.Icon({
+      btn.set_child(new St.Icon({
         icon_name: item.icon,
-        icon_size: 11,
-        style_class: 'noir-island-pill-tab-icon',
+        icon_size: 16,
+        style_class: 'noir-island-dock-icon',
       }));
-      if (item.label) {
-        inner.add_child(new St.Label({
-          text: item.label,
-          style_class: 'noir-island-pill-tab-label',
-        }));
-      }
-      btn.set_child(inner);
       btn.connect('clicked', () => this._goToMode(item.id));
       box.add_child(btn);
       this._pillTabBtns.set(item.id, btn);
     }
-    box.connect('scroll-event', (actor, event) => {
+    dockContainer.add_child(box);
+    dockContainer.connect('scroll-event', (actor, event) => {
       const dir = event.get_scroll_direction();
       let step = 0;
       if (dir === Clutter.ScrollDirection.UP || dir === Clutter.ScrollDirection.LEFT)
@@ -2253,7 +2277,7 @@ export class Island {
       }
       return Clutter.EVENT_PROPAGATE;
     });
-    return box;
+    return dockContainer;
   }
 
   _syncPillTabs(mode) {
@@ -2261,8 +2285,8 @@ export class Island {
       return;
     this._pillTabsMode = mode;
     for (const [id, btn] of this._pillTabBtns) {
-      btn.set_style_class_name(`noir-island-pill-tab noir-island-pill-tab--${id}`
-        + (id === mode ? ' noir-island-pill-tab--active' : ''));
+      btn.set_style_class_name(`noir-island-dock-item noir-island-dock-item--${id}`
+        + (id === mode ? ' noir-island-dock-item--active' : ''));
     }
   }
 
@@ -3371,7 +3395,70 @@ export class Island {
     }
   }
 
+  _buildNotchWings() {
+    const R = 14;
+    this._notchWingLeft = new St.DrawingArea({
+      style_class: 'noir-island-notch-wing',
+      width: R,
+      height: R,
+      visible: false,
+    });
+    this._notchWingLeft.set_size(R, R);
+    this._notchWingLeft.connect('repaint', (area) => {
+      const cr = area.get_context();
+      cr.moveTo(0, 0);
+      cr.lineTo(R, 0);
+      cr.lineTo(R, R);
+      cr.arcNegative(0, R, R, 0, -Math.PI / 2);
+      cr.closePath();
+      cr.setSourceRGBA(0, 0, 0, 1.0);
+      cr.fill();
+      cr.$dispose();
+    });
+
+    this._notchWingRight = new St.DrawingArea({
+      style_class: 'noir-island-notch-wing',
+      width: R,
+      height: R,
+      visible: false,
+    });
+    this._notchWingRight.set_size(R, R);
+    this._notchWingRight.connect('repaint', (area) => {
+      const cr = area.get_context();
+      cr.moveTo(0, R);
+      cr.lineTo(0, 0);
+      cr.lineTo(R, 0);
+      cr.arcNegative(R, R, R, -Math.PI / 2, -Math.PI);
+      cr.closePath();
+      cr.setSourceRGBA(0, 0, 0, 1.0);
+      cr.fill();
+      cr.$dispose();
+    });
+
+    Main.layoutManager.addChrome(this._notchWingLeft, {affectsInputRegion: false, trackFullscreen: true});
+    Main.layoutManager.addChrome(this._notchWingRight, {affectsInputRegion: false, trackFullscreen: true});
+  }
+
+  _syncNotchWings(w, x) {
+    if (!this._notchWingLeft || !this._notchWingRight)
+      return;
+    if (this._stowed || this._fullscreen || !this._island?.visible || w <= 0) {
+      this._notchWingLeft.visible = false;
+      this._notchWingRight.visible = false;
+      return;
+    }
+    const R = 14;
+    const mon = this._monitor();
+    if (!mon) return;
+    const y = Math.round(mon.y + (Main.panel.height || 0));
+    this._notchWingLeft.set_position(Math.round(x - R), y);
+    this._notchWingLeft.visible = true;
+    this._notchWingRight.set_position(Math.round(x + w), y);
+    this._notchWingRight.visible = true;
+  }
+
   _syncHorizonRail(w, x) {
+    this._syncNotchWings(w, x);
     const mon = this._monitor();
     if (!mon || !this._railLeft || !this._railRight)
       return;
@@ -5406,6 +5493,8 @@ export class Island {
     this._mTitle.set_text(m.title);
     this._mArtist.set_text(m.artist || player.identity);
     this._mAlbum.set_text(m.album);
+    if (this._devicePill)
+      this._devicePill.set_text(player.identity || 'Speaker');
     this._fitText();
     this._setPlayIcon(player.status);
     // canControl/canSeek selama ini terbaca di bus lalu dibuang. Sekarang keduanya
