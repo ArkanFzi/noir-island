@@ -3480,7 +3480,7 @@ export class Island {
       // Continuous Ferrari Red contour along concave arc
       cr.arcNegative(0, R, R, 0, -Math.PI / 2);
       cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
-      cr.setLineWidth(2.0);
+      cr.setLineWidth(1.0);
       cr.stroke();
 
       cr.$dispose();
@@ -3506,7 +3506,7 @@ export class Island {
       // Continuous Ferrari Red contour along concave arc
       cr.arcNegative(R, R, R, -Math.PI / 2, -Math.PI);
       cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
-      cr.setLineWidth(2.0);
+      cr.setLineWidth(1.0);
       cr.stroke();
 
       cr.$dispose();
@@ -3541,7 +3541,7 @@ export class Island {
       return;
     const panelH = Math.round(Main.panel.height || 0);
     const y = Math.round(mon.y + panelH);
-    const railH = 2;
+    const railH = 1;
 
     if (this._fullscreen) {
       this._railLeft.visible = false;
