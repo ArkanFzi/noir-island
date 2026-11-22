@@ -236,10 +236,10 @@ const CARD_W = {
 // di ketiga keluarga: kartu media dan kartu dash jatuh di 124 px yang sama,
 // jadi berpindah menu tidak pernah mengubah tinggi card.
 const CARD_H = {
-  media: MEDIA_H + PROGRESS_H + DOCK_PAD_B,
+  media: 140,
   notif: NOTIF_H + DOCK_PAD_B,
   weather: DASH_H + DOCK_H + DOCK_PAD_B,
-  telemetry: DASH_H + DOCK_H + DOCK_PAD_B,
+  telemetry: 140,
   timer: DASH_H + DOCK_H + DOCK_PAD_B,
   drop: DASH_H + DOCK_H + DOCK_PAD_B,
   clip: DASH_H + DOCK_H + DOCK_PAD_B,
@@ -838,23 +838,29 @@ export class Island {
     this._cardBox.add_child(this._pillRow);
     island.add_child(this._cardBox);
 
-    // Dock navigasi diangkat jadi satu footer bersama: dia TIDAK ikut ter-wipe,
-    // jadi posisinya diam sementara isi kartu berganti di belakangnya. Dulu
-    // tiap kartu membawa salinan dock sendiri, dan semuanya ikut berkedip.
-    this._dock = this._buildDock();
-    island.add_child(this._dock);
+    // Modern Bento Grid eliminates the bottom 10-button dock footer
+    this._dock = null;
 
-    // Media: 3-Tier Cockpit Layout (Header & Controls, Full-Width Lyrics, Navigation Dock)
+    // --------------------------------------------------- Bento Media Card
     this._mediaRow = new St.BoxLayout({
-      style_class: 'noir-island-pad noir-island-media-card',
+      style_class: 'noir-island-bento noir-island-bento-grid noir-island-media-card',
       vertical: true,
       x_expand: true,
       y_expand: true,
       visible: false,
     });
     this._mediaRow.set_clip_to_allocation(true);
+
+    // Left tile: Square album artwork (56x56) with rounded corners (14px) and play/pause overlay
+    this._coverTile = new St.Widget({
+      layout_manager: new Clutter.BinLayout(),
+      style_class: 'noir-island-bento-tile noir-island-cover-tile',
+      x_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
     this._cover = new St.Bin({
-      style_class: 'noir-island-cover noir-island-cover--cockpit',
+      style_class: 'noir-island-cover noir-island-cover--bento',
       x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
       reactive: true,
@@ -881,60 +887,43 @@ export class Island {
       }
       return Clutter.EVENT_PROPAGATE;
     });
-    // Tile artwork dibiarkan berisi ikon sampai ada art sungguhan, supaya card
-    // tidak pernah membuka dengan kotak kosong.
+
     this._coverIcon = new St.Icon({
       icon_name: 'audio-x-generic-symbolic',
-      icon_size: 20,
-      x_align: Clutter.ActorAlign.FILL,
-      y_align: Clutter.ActorAlign.FILL,
+      icon_size: 24,
+      x_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.CENTER,
     });
-    this._cover.add_child(this._coverIcon);
-    const col = new St.BoxLayout({
+    this._cover.set_child(this._coverIcon);
+    this._coverTile.add_child(this._cover);
+
+    this._btnPlay = this._iconButton('media-playback-pause-symbolic',
+      () => this._transport('PlayPause'),
+      'noir-island-btn--round noir-island-btn--play noir-island-cover-play');
+    this._btnPlay.x_align = Clutter.ActorAlign.CENTER;
+    this._btnPlay.y_align = Clutter.ActorAlign.CENTER;
+    this._coverTile.add_child(this._btnPlay);
+
+    // Right tile: Title, artist marquee, and interactive audio waveform progress seeker
+    const rightTile = new St.BoxLayout({
+      vertical: true,
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      style_class: 'noir-island-bento-tile noir-island-media-meta',
+    });
+
+    const metaCol = new St.BoxLayout({
       vertical: true,
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
     });
-    const telemHeader = new St.BoxLayout({
-      style_class: 'noir-island-f1-header',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._revBox = new St.BoxLayout({
-      style_class: 'noir-island-rev-box',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._revLeds = [];
-    for (let i = 0; i < 10; i++) {
-      const ledType = i < 3 ? 'green' : i < 7 ? 'red' : 'blue';
-      const led = new St.Widget({
-        style_class: `noir-island-rev-led noir-island-rev-led--${ledType}`,
-      });
-      led.set_opacity(40);
-      this._revLeds.push({led, type: ledType});
-      this._revBox.add_child(led);
-    }
-    telemHeader.add_child(this._revBox);
-
-    this._drsBadge = new St.Label({
-      style_class: 'noir-island-f1-badge noir-island-f1-badge--drs',
-      text: 'DRS',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._ersBadge = new St.Label({
-      style_class: 'noir-island-f1-badge noir-island-f1-badge--ers',
-      text: 'ERS 99%',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    telemHeader.add_child(this._drsBadge);
-    telemHeader.add_child(this._ersBadge);
-    col.add_child(telemHeader);
     this._mTitle = this._label('noir-island-title');
     this._mArtist = this._label('noir-island-line');
     this._mAlbum = this._label('noir-island-faint');
     this._mAlbum.visible = false;
-    col.add_child(this._mTitle);
-    col.add_child(this._mArtist);
-    col.add_child(this._mAlbum);
+    metaCol.add_child(this._mTitle);
+    metaCol.add_child(this._mArtist);
+    metaCol.add_child(this._mAlbum);
 
     this._mediaCollapse = new St.Button({
       style_class: 'noir-island-pillbtn',
@@ -943,44 +932,87 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
       can_focus: false,
     });
-    this._mediaCollapse.set_child(col);
+    this._mediaCollapse.set_child(metaCol);
     this._mediaCollapse.connect('clicked', () => this._collapse());
+    rightTile.add_child(this._mediaCollapse);
+
+    const seekerRow = new St.BoxLayout({
+      style_class: 'noir-island-media-seeker',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      spacing: 8,
+    });
+
+    this._waveScrubber = new St.BoxLayout({
+      style_class: 'noir-island-wave-scrubber noir-island-wave',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      reactive: true,
+      track_hover: true,
+    });
+
+    const WAVE_PATTERN = [4, 8, 12, 16, 10, 6, 14, 12, 8, 10, 16, 14, 8, 6, 12, 16, 10, 14, 8, 6, 10, 14, 12, 8, 16, 10, 6, 12, 14, 8, 6, 4];
+    this._waveBars = [];
+    for (let i = 0; i < WAVE_PATTERN.length; i++) {
+      const bar = new St.Widget({
+        style_class: 'noir-island-wave-bar',
+        y_align: Clutter.ActorAlign.CENTER,
+      });
+      bar.set_height(WAVE_PATTERN[i]);
+      this._waveBars.push(bar);
+      this._waveScrubber.add_child(bar);
+    }
+
+    this._waveScrubber.connect('button-press-event', (a, e) => this._seekAt(e, this._waveScrubber));
+    this._waveScrubber.connect('notify::hover', () => {
+      if (!this._waveScrubber.hover) {
+        const player = this._pick();
+        if (player) this._updateProgress(player);
+      }
+    });
+    this._waveScrubber.connect('motion-event', (a, e) => {
+      const player = this._pick();
+      if (!player || !player.meta?.length) return Clutter.EVENT_PROPAGATE;
+      const [ax] = this._waveScrubber.get_transformed_position();
+      const lebar = this._waveScrubber.get_allocation_box().get_width();
+      if (lebar <= 0) return Clutter.EVENT_PROPAGATE;
+      const [x] = e.get_coords();
+      const ratio = Math.min(1, Math.max(0, (x - ax) / lebar));
+      const targetSec = ratio * player.meta.length;
+      this._time.set_text(`${mmss(targetSec)} / ${mmss(player.meta.length)}`);
+      return Clutter.EVENT_PROPAGATE;
+    });
+    seekerRow.add_child(this._waveScrubber);
 
     this._time = new St.Label({
-      style_class: 'noir-island-time',
+      style_class: 'noir-island-time noir-island-wave-time',
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._noEllipsis(this._time);
+    seekerRow.add_child(this._time);
+
     this._btnPrev = this._iconButton('media-skip-backward-symbolic',
       () => this._transport('Previous'), 'noir-island-btn--round');
-    this._btnPlay = this._iconButton('media-playback-pause-symbolic',
-      () => this._transport('PlayPause'),
-      'noir-island-btn--round noir-island-btn--play');
     this._btnNext = this._iconButton('media-skip-forward-symbolic',
       () => this._transport('Next'), 'noir-island-btn--round');
-    const ctl = new St.BoxLayout({
-      style_class: 'noir-island-ctl',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    ctl.add_child(this._time);
-    ctl.add_child(this._hairline());
-    ctl.add_child(this._btnPrev);
-    ctl.add_child(this._btnPlay);
-    ctl.add_child(this._btnNext);
+    seekerRow.add_child(this._btnPrev);
+    seekerRow.add_child(this._btnNext);
 
-    // Tier 1: Header (Artwork, Title/Artist, Transport Controls)
+    rightTile.add_child(seekerRow);
+
+    // Tier 1: Top Bento Row (Left Cover Tile + Right Meta/Seeker Tile)
     const topRow = new St.BoxLayout({
       style_class: 'noir-island-media-top',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
+      spacing: 10,
     });
-    topRow.add_child(this._cover);
-    topRow.add_child(this._mediaCollapse);
-    topRow.add_child(ctl);
+    topRow.add_child(this._coverTile);
+    topRow.add_child(rightTile);
 
-    // Tier 2: Dedicated Full-Width Lyric Strip (100% width)
+    // Tier 2: Dedicated Full-Width Bottom Strip (Synced Lyrics or Ambient Status)
     this._lyricRow = new St.BoxLayout({
-      style_class: 'noir-island-lyric-strip',
+      style_class: 'noir-island-lyric-strip noir-island-media-bottom',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
       reactive: true,
@@ -1018,40 +1050,20 @@ export class Island {
     this._mediaRow.add_child(this._lyricRow);
     this._cardBox.add_child(this._mediaRow);
 
+    // Retain dormant references for legacy/F1 helpers to avoid null errors
+    this._revBox = null;
+    this._revLeds = [];
+    this._drsBadge = null;
+    this._ersBadge = null;
     this._progress = new St.Widget({
       style_class: 'noir-island-prog',
       visible: false,
-      // Band setinggi 12 px, bar terlihat tetap 3 px di dasarnya: target pointer
-      // 3 px tidak pernah bisa dipanggil, dan rail inilah satu-satunya jalur seek
-      // di card.
-      reactive: true,
-      track_hover: true,
     });
-    this._progress.connect('button-press-event', (a, e) => this._seekAt(e));
-    this._progress.connect('notify::hover', () => {
-      if (!this._progress.hover) {
-        const player = this._pick();
-        if (player) this._updateProgress(player);
-      }
+    this._progressFill = new St.Widget({
+      style_class: 'noir-island-progfill',
+      visible: false,
     });
-    this._progress.connect('motion-event', (a, e) => {
-      const player = this._pick();
-      if (!player || !player.meta?.length) return Clutter.EVENT_PROPAGATE;
-      const [ax] = this._progress.get_transformed_position();
-      const lebar = this._progress.get_allocation_box().get_width();
-      if (lebar <= 0) return Clutter.EVENT_PROPAGATE;
-      const [x] = e.get_coords();
-      const ratio = Math.min(1, Math.max(0, (x - ax) / lebar));
-      const targetSec = ratio * player.meta.length;
-      this._time.set_text(`${mmss(targetSec)} / ${mmss(player.meta.length)}`);
-      return Clutter.EVENT_PROPAGATE;
-    });
-    this._progressFill = new St.Widget({style_class: 'noir-island-progfill'});
-    // _progress tidak punya layout manager (anaknya dulu dialokasi 5x0 karena
-    // itu), jadi posisi bar dituliskan tangan: mendarat di dasar band.
-    this._progressFill.set_position(0, PROGRESS_H - PROG_BAR_H);
     this._progress.add_child(this._progressFill);
-    island.add_child(this._progress);
 
     // Notifikasi: rail rosso, ikon sumber dalam tile, tiga baris teks, tombol.
     // Baris ini sengaja tidak memakai noir-island-pad supaya rail dan tile
@@ -1210,121 +1222,132 @@ export class Island {
 
     this._cardBox.add_child(this._weatherRow);
 
-    // --------------------------------------------------- Telemetry Card (F1 HUD)
+    // --------------------------------------------------- Bento Telemetry Card
     this._telemetryRow = new St.BoxLayout({
-      style_class: 'noir-island-dash',
+      style_class: 'noir-island-bento noir-island-bento-grid noir-island-dash',
       x_expand: true,
       y_expand: true,
       visible: false,
     });
+
+    // 3 Clean Bento Pill Tiles: CPU, RAM, Network
+    const cpuPill = new St.BoxLayout({
+      style_class: 'noir-island-bento-tile noir-island-telem-pill',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      spacing: 10,
+    });
+    this._cpuGauge = this._createGaugeRing(36, 3, [0.95, 0.95, 0.95, 0.95]);
+    const cpuMeta = new St.BoxLayout({
+      vertical: true,
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    const cpuLabel = new St.Label({
+      style_class: 'noir-island-telem-label',
+      text: 'CPU',
+    });
+    this._telemHero = this._noEllipsis(new St.Label({
+      style_class: 'noir-island-telem-value',
+      text: '0%',
+    }));
+    this._telemCpuTitle = this._label('noir-island-telem-sub');
+    this._telemCpuTitle.set_text('System');
+    cpuMeta.add_child(cpuLabel);
+    cpuMeta.add_child(this._telemHero);
+    cpuMeta.add_child(this._telemCpuTitle);
+    cpuPill.add_child(this._cpuGauge);
+    cpuPill.add_child(cpuMeta);
+
+    const ramPill = new St.BoxLayout({
+      style_class: 'noir-island-bento-tile noir-island-telem-pill',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      spacing: 10,
+    });
+    this._ramGauge = this._createGaugeRing(36, 3, [0.4, 0.7, 1.0, 0.95]);
+    const ramMeta = new St.BoxLayout({
+      vertical: true,
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    const ramLabel = new St.Label({
+      style_class: 'noir-island-telem-label',
+      text: 'RAM',
+    });
+    this._telemRamHero = this._noEllipsis(new St.Label({
+      style_class: 'noir-island-telem-value',
+      text: '0%',
+    }));
+    this._telemRamText = this._label('noir-island-telem-sub');
+    this._telemRamText.set_text('0 / 0 GB');
+    ramMeta.add_child(ramLabel);
+    ramMeta.add_child(this._telemRamHero);
+    ramMeta.add_child(this._telemRamText);
+    ramPill.add_child(this._ramGauge);
+    ramPill.add_child(ramMeta);
+
+    const netPill = new St.BoxLayout({
+      style_class: 'noir-island-bento-tile noir-island-telem-pill',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      spacing: 10,
+    });
+    this._netGauge = this._createGaugeRing(36, 3, [0.3, 0.85, 0.5, 0.95]);
+    const netMeta = new St.BoxLayout({
+      vertical: true,
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    const netLabel = new St.Label({
+      style_class: 'noir-island-telem-label',
+      text: 'NETWORK',
+    });
+    this._telemTurboText = this._noEllipsis(new St.Label({
+      style_class: 'noir-island-telem-value',
+      text: '0K/s',
+    }));
+    this._telemNetSub = this._label('noir-island-telem-sub');
+    this._telemNetSub.set_text('Rate');
+    netMeta.add_child(netLabel);
+    netMeta.add_child(this._telemTurboText);
+    netMeta.add_child(this._telemNetSub);
+    netPill.add_child(this._netGauge);
+    netPill.add_child(netMeta);
+
+    const telemGrid = new St.BoxLayout({
+      style_class: 'noir-island-telem-grid',
+      x_expand: true,
+      y_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      spacing: 10,
+    });
+    telemGrid.add_child(cpuPill);
+    telemGrid.add_child(ramPill);
+    telemGrid.add_child(netPill);
+
     this._telemCollapse = new St.Button({
       style_class: 'noir-island-pillbtn',
       x_expand: true,
       x_align: Clutter.ActorAlign.FILL,
-      y_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.FILL,
       can_focus: false,
     });
+    this._telemCollapse.set_child(telemGrid);
     this._telemCollapse.connect('clicked', () => this._collapse());
-
-    this._telemTile = new St.Widget({
-      style_class: 'noir-island-gforce-box',
-      y_align: Clutter.ActorAlign.CENTER,
-      layout_manager: new Clutter.BinLayout(),
-    });
-    this._gForceRing = new St.Widget({
-      style_class: 'noir-island-gforce-ring',
-      x_align: Clutter.ActorAlign.CENTER,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._gForceDot = new St.Widget({
-      style_class: 'noir-island-gforce-dot',
-      x_align: Clutter.ActorAlign.CENTER,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._telemTile.add_child(this._gForceRing);
-    this._telemTile.add_child(this._gForceDot);
-
-    // Slot ban: 40x40 tetap, walaupun roda 3D-nya belum dibangun. Tanpa
-    // placeholder, baris ini melebar sendiri saat roda muncul pertama kali dan
-    // seluruh kartu bergeser di depan mata user.
-    this._telemTyresBox = new St.BoxLayout({
-      vertical: true,
-      style_class: 'noir-island-tyre-box',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._tyreSlot = new St.Widget({
-      style_class: 'noir-island-tyre-slot',
-      layout_manager: new Clutter.BinLayout(),
-      x_align: Clutter.ActorAlign.CENTER,
-    });
-    this._tyreSlot.set_size(TYRE_PX, TYRE_PX);
-    // _syncOpts() sudah jalan sebelum _buildIsland(), jadi nilai awal ini harus
-    // dipasang di sini — kalau hanya mengandalkan _syncOpts, slot kosong tetap
-    // tampil sampai user mengubah setelan.
-    this._tyreSlot.visible = this._opt.fxMode !== 'off';
-
-    this._tyreTempLabel = new St.Label({
-      style_class: 'noir-island-tyre-label',
-      text: '55°C',
-      x_align: Clutter.ActorAlign.CENTER,
-    });
-    this._noEllipsis(this._tyreTempLabel);
-
-    this._telemTyresBox.add_child(this._tyreSlot);
-    this._telemTyresBox.add_child(this._tyreTempLabel);
-
-    this._revSlot = new St.Widget({
-      style_class: 'noir-island-rev-slot',
-      layout_manager: new Clutter.BinLayout(),
-      x_align: Clutter.ActorAlign.START,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._revSlot.set_size(REV_W, REV_H);
-    this._revSlot.visible = this._opt.fxMode === 'full';
-
-    // Slot DRS: 40x40 di ujung kanan kolom instrumen. Kolom dipatok 248 px
-    // (ban 40 + strip 150 + sayap 40 + dua spacing 8), jadi objek baru tidak
-    // menggeser hairline kartu.
-    this._drsSlot = new St.Widget({
-      style_class: 'noir-island-drs-slot',
-      layout_manager: new Clutter.BinLayout(),
-      x_align: Clutter.ActorAlign.CENTER,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this._drsSlot.set_size(FX_PX, FX_PX);
-    this._drsSlot.visible = this._opt.fxMode === 'full';
-
-    const telemCol1 = this._statCol();
-    const telemHead = this._titleRow();
-    this._telemCpuTitle = telemHead.title;
-    this._telemHero = telemHead.hero;
-    const telemRamStat = this._stat('RAM');
-    this._telemRamText = telemRamStat.value;
-    const telemTurboStat = this._stat('TURBO');
-    this._telemTurboText = telemTurboStat.value;
-    telemCol1.add_child(telemHead.row);
-    telemCol1.add_child(telemRamStat.row);
-    telemCol1.add_child(telemTurboStat.row);
-
-    this._telemCollapse.set_child(this._infoBox(this._telemTile, telemCol1));
-
-    // Cincin G-Force di zona A sudah menampilkan gaya lateral sebagai titik yang
-    // bergeser, jadi angka G tidak lagi diberi barisnya sendiri; yang tersisa
-    // di kolom angka hanya pembacaan yang tidak bisa digambar.
-    const telemInstr = new St.BoxLayout({
-      style_class: 'noir-island-row noir-island-zone',
-      y_align: Clutter.ActorAlign.CENTER,
-      x_align: Clutter.ActorAlign.END,
-    });
-    telemInstr.add_child(this._telemTyresBox);
-    telemInstr.add_child(this._revSlot);
-    telemInstr.add_child(this._drsSlot);
-
     this._telemetryRow.add_child(this._telemCollapse);
-    this._telemetryRow.add_child(this._hairline('card'));
-    this._telemetryRow.add_child(telemInstr);
 
     this._cardBox.add_child(this._telemetryRow);
+
+    // Retain dormant references for legacy/F1 helpers to avoid null errors
+    this._telemTile = new St.Widget({ visible: false });
+    this._gForceRing = new St.Widget({ visible: false });
+    this._gForceDot = new St.Widget({ visible: false });
+    this._telemTyresBox = new St.BoxLayout({ visible: false });
+    this._tyreSlot = new St.Widget({ visible: false });
+    this._tyreTempLabel = new St.Label({ visible: false });
+    this._revSlot = new St.Widget({ visible: false });
+    this._drsSlot = new St.Widget({ visible: false });
 
     // --------------------------------------------------- Lap Timer Card (Chrono)
     this._timerRow = new St.BoxLayout({
@@ -2119,7 +2142,54 @@ export class Island {
   _setPlayIcon(status) {
     const name = status === 'Playing'
       ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
-    this._btnPlay.set_child(new St.Icon({icon_name: name, icon_size: 16}));
+    if (this._btnPlay)
+      this._btnPlay.set_child(new St.Icon({icon_name: name, icon_size: 16}));
+  }
+
+  _createGaugeRing(size = 36, strokeWidth = 3, color = [0.95, 0.95, 0.95, 1.0]) {
+    const area = new St.DrawingArea({
+      style_class: 'noir-island-telem-gauge',
+      width: size,
+      height: size,
+      y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.CENTER,
+    });
+    area.set_size(size, size);
+    let _pct = 0;
+    area.connect('repaint', (a) => {
+      const [w, h] = a.get_surface_size();
+      const actualW = w > 0 ? w : size;
+      const actualH = h > 0 ? h : size;
+      const cr = a.get_context();
+      const cx = actualW / 2;
+      const cy = actualH / 2;
+      const radius = Math.max(2, Math.min(cx, cy) - strokeWidth);
+
+      // Background ring track
+      cr.setSourceRGBA(1.0, 1.0, 1.0, 0.12);
+      cr.setLineWidth(strokeWidth);
+      cr.arc(cx, cy, radius, 0, 2 * Math.PI);
+      cr.stroke();
+
+      // Progress arc ring
+      if (_pct > 0) {
+        cr.setSourceRGBA(color[0], color[1], color[2], color[3]);
+        cr.setLineWidth(strokeWidth);
+        const start = -Math.PI / 2;
+        const end = start + (Math.min(100, Math.max(0, _pct)) / 100) * 2 * Math.PI;
+        cr.arc(cx, cy, radius, start, end);
+        cr.stroke();
+      }
+      cr.$dispose();
+    });
+    area.setPercent = (val) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(val || 0)));
+      if (_pct !== clamped) {
+        _pct = clamped;
+        area.queue_repaint();
+      }
+    };
+    return area;
   }
 
   // Geometri monitor terakhir yang diketahui. primaryMonitor bisa kosong sesaat
@@ -4288,7 +4358,8 @@ export class Island {
 
     const card = level === 'card';
     this._cardBox.visible = true;
-    this._dock.visible = card;
+    if (this._dock)
+      this._dock.visible = false;
     this._syncDock(content);
 
     // Wipe hanya untuk perpindahan yang terlihat: buka kartu pertama, atau
@@ -4303,7 +4374,8 @@ export class Island {
       : (prevLevel === 'pill' && card ? this._pillRow : null);
     this._pillRow.visible = !card || (wipe && outgoing === this._pillRow);
     this._mediaRow.visible = card && content === 'media';
-    this._progress.visible = card && content === 'media';
+    if (this._progress)
+      this._progress.visible = false;
     this._notifRow.visible = card && content === 'notif';
     this._weatherRow.visible = card && content === 'weather';
     this._telemetryRow.visible = card && content === 'telemetry';
@@ -4429,7 +4501,10 @@ export class Island {
     this._btnPrev.visible = boleh && player.canPrev !== false;
     this._btnNext.visible = boleh && player.canNext !== false;
     this._btnPlay.visible = boleh;
-    this._progress.reactive = boleh && player.canSeek !== false && !!m.length;
+    if (this._progress)
+      this._progress.reactive = boleh && player.canSeek !== false && !!m.length;
+    if (this._waveScrubber)
+      this._waveScrubber.reactive = boleh && player.canSeek !== false && !!m.length;
     this._loadCover(m.art, m.key);
     this._updateProgress(player);
     if (ganti) {
@@ -4477,11 +4552,22 @@ export class Island {
     // Tick 500 ms jadi anak tangga kalau isinya di-set mentah. Dibuat ease
     // sepanjang satu interval tick dengan laju datar: gerakan terasa kontinu
     // tanpa perlu timer tambahan, dan tick berikutnya menyambung dari sini.
-    this._progressFill.ease({
-      width: Math.round(this._progW * ratio),
-      duration: TICK_MS,
-      mode: Clutter.AnimationMode.LINEAR,
-    });
+    if (this._progressFill) {
+      this._progressFill.ease({
+        width: Math.round(this._progW * ratio),
+        duration: TICK_MS,
+        mode: Clutter.AnimationMode.LINEAR,
+      });
+    }
+    if (this._waveBars && this._waveBars.length > 0) {
+      const activeCount = Math.floor(ratio * (this._waveBars.length - 1));
+      for (let i = 0; i < this._waveBars.length; i++) {
+        if (i <= activeCount)
+          this._waveBars[i].add_style_class_name('noir-island-wave-bar--active');
+        else
+          this._waveBars[i].remove_style_class_name('noir-island-wave-bar--active');
+      }
+    }
     this._updateLyrics(player, elapsed);
     this._updateRevLights(player, elapsed);
     this._updateEq(player);
@@ -4843,30 +4929,46 @@ export class Island {
     this._sampleTelemetry();
     this._sampleThermal();
     this._refreshGpu(monoMs());
-    // Satu angka besar per kartu: beban CPU. ERS tidak lagi ditulis karena ia
-    // komplemen angka itu (100 - CPU) — dua bacaan untuk satu keadaan.
-    this._telemCpuTitle.set_text('V6 TURBO · SISTEM');
-    this._telemHero.set_text(`${this._cpuUsage}%`);
-    this._telemRamText.set_text(`${this._memUsedText} / ${this._memTotalText}`);
-    const gpu = this._gpuTemp;
-    this._telemTurboText.set_text(gpu === null
-      ? `↓${this._netRxText || '0K/s'}`
-      : `↓${this._netRxText || '0K/s'} · ${gpu}°C`);
 
+    // CPU Pill
+    this._telemHero.set_text(`${this._cpuUsage}%`);
     const baseTemp = this._cpuTemp;
     const estimasi = this._cpuTempSrc === null;
+    this._telemCpuTitle.set_text(`${estimasi ? '~' : ''}${baseTemp}°C · Turbo`);
+    if (this._cpuGauge)
+      this._cpuGauge.setPercent(this._cpuUsage);
+
+    // RAM Pill
+    const ramPct = this._memPct || 0;
+    if (this._telemRamHero)
+      this._telemRamHero.set_text(`${ramPct}%`);
+    this._telemRamText.set_text(`${this._memUsedText} / ${this._memTotalText}`);
+    if (this._ramGauge)
+      this._ramGauge.setPercent(ramPct);
+
+    // Network Pill
+    const rx = this._netRxText || '0K/s';
+    const tx = this._netTxText || '0K/s';
+    this._telemTurboText.set_text(`↓${rx}`);
+    if (this._telemNetSub) {
+      const gpu = this._gpuTemp;
+      this._telemNetSub.set_text(gpu === null ? `↑${tx}` : `↑${tx} · ${gpu}°C`);
+    }
+    if (this._netGauge) {
+      const rxNum = parseFloat(rx) || 0;
+      const isM = rx.includes('M');
+      const rateKb = isM ? rxNum * 1024 : rxNum;
+      const netPct = Math.min(100, Math.round((rateKb / 5120) * 100));
+      this._netGauge.setPercent(Math.max(8, netPct));
+    }
+
     if (this._tyreTempLabel) {
-      // "~" adalah satu-satunya beda antara sensor dan tebakan; tanpa itu user
-      // tidak punya cara tahu angka ini dari mana.
       this._tyreTempLabel.set_text(`${estimasi ? '~' : ''}${baseTemp}°C`);
       if (estimasi)
         this._tyreTempLabel.add_style_class_name('noir-island-tyre-label--est');
       else
         this._tyreTempLabel.remove_style_class_name('noir-island-tyre-label--est');
     }
-    // Data baru langsung didorong ke roda dan strip. Tanpa ini keduanya
-    // memakai sampel tick SEBELUMNYA, jadi LED bisa masih menyala di sebelah
-    // angka "ERS: 100%" — dua bacaan berbeda untuk satu keadaan yang sama.
     this._pushTyre();
     this._pushRev();
     this._pushTacho();
@@ -5768,18 +5870,17 @@ export class Island {
 
   // Seek dimulai dari tekanan pada band progres; rasionya dihitung dari alokasi
   // actor, jadi pemangkasan lebar di monitor sempit ikut benar.
-  _seekAt(event) {
+  _seekAt(event, targetActor = null) {
     const player = this._pick();
     const m = player?.meta;
     if (!player || !m?.length || player.canSeek === false ||
         player.canControl === false)
       return false;
-    // get_allocation_box() memakai koordinat orang tua, sedangkan koordinat
-    // event memakai panggung. Memakai yang pertama membuat rasio selalu 1 pada
-    // card yang tidak menempel di x=0 (terbukti di rig: seek ke 212 dtk dari
-    // klik di tengah rail).
-    const [ax] = this._progress.get_transformed_position();
-    const lebar = this._progress.get_allocation_box().get_width();
+    const actor = targetActor || this._waveScrubber || this._progress;
+    if (!actor)
+      return false;
+    const [ax] = actor.get_transformed_position();
+    const lebar = actor.get_allocation_box().get_width();
     if (lebar <= 0)
       return false;
     const [x] = event.get_coords();

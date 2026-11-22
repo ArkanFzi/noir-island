@@ -429,8 +429,8 @@
 
 /* Media Card 3-Tier Cockpit Layout & Full-Width Lyrics (Maranello GT) */
 .noir-island-media-card {
-  padding: 6px 14px 2px 14px;
-  spacing: 2px;
+  padding: 10px 14px;
+  spacing: 8px;
 }
 
 .noir-island-media-top {
@@ -902,6 +902,111 @@
   border-radius: 14px;
   background-color: rgba(255, 255, 255, 0.04);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* ==========================================================================
+   Bento Media Layout Tokens
+   ========================================================================== */
+.noir-island-cover-tile {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  border-radius: 14px;
+}
+
+.noir-island-cover--bento {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.noir-island-cover-play {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 14px;
+  background-color: rgba(13, 14, 18, 0.65);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 2px 8px rgba(0, 0, 0, 0.5);
+  color: #f2f2f2;
+}
+
+.noir-island-cover-play:hover {
+  background-color: rgba(13, 14, 18, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 4px 12px rgba(0, 0, 0, 0.7);
+}
+
+.noir-island-media-meta {
+  padding: 6px 12px;
+  spacing: 6px;
+}
+
+.noir-island-media-seeker {
+  spacing: 8px;
+  y-align: center;
+}
+
+.noir-island-wave-time {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(242, 242, 242, 0.70);
+}
+
+.noir-island-media-bottom {
+  margin-top: 4px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.02);
+}
+
+/* ==========================================================================
+   Bento Telemetry Layout Tokens
+   ========================================================================== */
+.noir-island-telem-grid {
+  spacing: 10px;
+}
+
+.noir-island-telem-pill {
+  padding: 8px 12px;
+  spacing: 10px;
+  min-height: 56px;
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.noir-island-telem-gauge {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.noir-island-telem-label {
+  font-family: Inter, Titillium Web, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: rgba(242, 242, 242, 0.55);
+}
+
+.noir-island-telem-value {
+  font-family: Inter, Titillium Web, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f2f2f2;
+  letter-spacing: -0.3px;
+}
+
+.noir-island-telem-sub {
+  font-family: Inter, Titillium Web, sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  color: rgba(242, 242, 242, 0.45);
 }
 
 /* ==========================================================================
