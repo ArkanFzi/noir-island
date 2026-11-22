@@ -66,11 +66,13 @@ const WEATHER_TICKS = 120;
 // natural width barisnya: judul trek yang panjang menggeser card 156 -> 489 px
 // (terbukti di run baseline rig), ellipsis tidak pernah bekerja karena actor
 // selalu selebar teksnya, dan tombol transport terdorong keluar.
-const PILL_W = 240;
+const PILL_W = 220;
 const PEEK_W = 340;
 // Tinggi pill dan peek: satu baris. Card punya tingginya sendiri (CARD_H).
-const PILL_H = 34;
-const MEDIA_W = 580;
+const PILL_H = 32;
+// 580 px lama + 40 px slot sayap DRS di kolom instrumen. Kolom teks tidak
+// menyusut: kartu yang tumbuh, bukan isinya yang dipepetkan.
+const MEDIA_W = 620;
 const MEDIA_H = 104;
 // Isi kartu dash: 76 px benar-benar diminta baris judul+angka besar+dua baris
 // label→angka (28+6+18+6+18, terukur dari alokasi shell), ditambah 8 px napas
@@ -86,7 +88,9 @@ const DOCK_H = 24;
 // dock yang menempel ke sana membuat sembilan menu terlihat terjepit
 // (terukur: isiKeDock=0 dockKeBawah=0 sebelum angka ini ada).
 const DOCK_PAD_B = 8;
-const NOTIF_W = MEDIA_W;
+// Notifikasi tidak memakai kolom instrumen, jadi lebarnya tetap 580 px dan
+// tidak ikut melebar bersama kartu lain.
+const NOTIF_W = 580;
 const NOTIF_H = 72;
 // Band tempat rel progres hidup: 12 px untuk pointer, 3 px untuk mata. Bar
 // dipajang di dasar band supaya siluet card tidak berubah dari sebelumnya.
@@ -108,7 +112,7 @@ const WIPE_MS = 420;
 // Cavallino di slot jam pill. Tingginya sama dengan tinggi pill; lebarnya
 // mengikuti proporsi kontur kuda (0,72 x 2,0) plus ruang fillet.
 const LOGO_W = 26;
-const LOGO_H = 34;
+const LOGO_H = 32;
 
 // Slot ban 3D di kartu telemetri. 40 px adalah batasnya: lebih besar dari itu
 // barisnya memakan ruang teks CPU/RAM yang sudah sempit.
@@ -243,6 +247,7 @@ const CARD_H = {
   radio: DASH_H + DOCK_H + DOCK_PAD_B,
   radar: DASH_H + DOCK_H + DOCK_PAD_B,
   ignition: DASH_H + DOCK_H + DOCK_PAD_B,
+  bento: 140,
 };
 
 const LEVEL_W = {
@@ -287,6 +292,14 @@ export class Island {
     this._tyrePending = false;
     this._tyreLoad = 0;
     this._tyreSpin = 0;
+    this._tacho = null;
+    this._tachoPending = false;
+    this._tachoOwnsTile = false;
+    this._drs = null;
+    this._drsPending = false;
+    this._gantry = null;
+    this._gantryPending = false;
+    this._gantryOwnsTile = false;
     this._trans = null;
     this._wipeTimer = 0;
     this._navDir = 0;
@@ -444,7 +457,7 @@ export class Island {
 
     this._buildIsland();
     this._buildFx();
-    Main.layoutManager.addChrome(this._island, {affectsInputRegion: false});
+    Main.layoutManager.addChrome(this._island, {affectsInputRegion: false, trackFullscreen: true});
     this._active = false;
     this._island.visible = false;
 
@@ -485,6 +498,20 @@ export class Island {
 
     this._on(global.display, 'in-fullscreen-changed', () => {
       this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
+      // Efek 3D dan rail dimatikan saat ada window fullscreen. Tanpa log ini,
+      // "takometer tidak muncul" terlihat seperti shader gagal, padahal cuma
+      // gerbang fullscreen.
+      log(`noir-island: fullscreen ${this._fullscreen ? 'on' : 'off'}`);
+      if (this._fullscreen) {
+        if (this._dwellId) {
+          GLib.source_remove(this._dwellId);
+          this._dwellId = 0;
+        }
+        this._wantState = null;
+        this._stow();
+        if (this._island)
+          this._island.visible = false;
+      }
       if (this._railLeft && this._railRight)
         this._syncHorizonRail(this._stowed || !this._island?.visible ? 0 : (this._island.width || PILL_W), this._island?.x || 0);
       this._render();
@@ -507,6 +534,7 @@ export class Island {
     this._startAgenda();
     this._startWeather();
     this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
+    log(`noir-island: fullscreen ${this._fullscreen ? 'on' : 'off'}`);
     this._tickId = GLib.timeout_add(GLib.PRIORITY_LOW, TICK_MS, () => {
       this._tick();
       return GLib.SOURCE_CONTINUE;
@@ -701,7 +729,7 @@ export class Island {
     // Poros 3D di tengah: tanpa ini rotasi berputar di sudut kiri-atas dan
     // island tampak melompat, bukan miring. pivot_point_z hanya berpengaruh
     // saat sudut tidak nol, jadi aman dipasang permanen.
-    island.set_pivot_point(0.5, 0.5);
+    island.set_pivot_point(0.5, 0.0);
     island.set_pivot_point_z(120);
     island.connect('scroll-event', (actor, event) => {
       const dir = event.get_scroll_direction();
@@ -1254,6 +1282,18 @@ export class Island {
     this._revSlot.set_size(REV_W, REV_H);
     this._revSlot.visible = this._opt.fxMode === 'full';
 
+    // Slot DRS: 40x40 di ujung kanan kolom instrumen. Kolom dipatok 248 px
+    // (ban 40 + strip 150 + sayap 40 + dua spacing 8), jadi objek baru tidak
+    // menggeser hairline kartu.
+    this._drsSlot = new St.Widget({
+      style_class: 'noir-island-drs-slot',
+      layout_manager: new Clutter.BinLayout(),
+      x_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._drsSlot.set_size(FX_PX, FX_PX);
+    this._drsSlot.visible = this._opt.fxMode === 'full';
+
     const telemCol1 = this._statCol();
     const telemHead = this._titleRow();
     this._telemCpuTitle = telemHead.title;
@@ -1278,6 +1318,7 @@ export class Island {
     });
     telemInstr.add_child(this._telemTyresBox);
     telemInstr.add_child(this._revSlot);
+    telemInstr.add_child(this._drsSlot);
 
     this._telemetryRow.add_child(this._telemCollapse);
     this._telemetryRow.add_child(this._hairline('card'));
@@ -1690,6 +1731,32 @@ export class Island {
       } catch (_) {}
     });
 
+    this._radioBriefBtn = new St.Button({
+      style_class: 'noir-island-radio-btn',
+      can_focus: true,
+    });
+    this._radioBriefBtn.set_child(new St.Label({text: '🌸 BRIEF'}));
+    this._radioBriefBtn.connect('clicked', () => {
+      try {
+        const home = GLib.get_home_dir();
+        GLib.spawn_command_line_async(`${home}/.hermes/voice-venv/bin/python3 ${home}/.hermes/profiles/assistant_sentinel_daemon.py --once`);
+      } catch (_) {}
+    });
+
+    this._radioAuditBtn = new St.Button({
+      style_class: 'noir-island-radio-btn',
+      can_focus: true,
+    });
+    this._radioAuditBtn.set_child(new St.Label({text: '🔧 AUDIT'}));
+    this._radioAuditBtn.connect('clicked', () => {
+      try {
+        const home = GLib.get_home_dir();
+        GLib.spawn_command_line_async('/bin/bash -c "PYTHONPATH=' + home + '/.hermes/profiles ' + home + '/.hermes/voice-venv/bin/python3 -c \\"import assistant_tools as t, noir_island_bridge as n; d=t.check_docker_containers(); g=t.check_git_status(); n.notify_speech(\'jarvis\', f\'{d[\'summary\']} {g}\')\\""');
+      } catch (_) {}
+    });
+
+    radioCol2.add_child(this._radioBriefBtn);
+    radioCol2.add_child(this._radioAuditBtn);
     radioCol2.add_child(this._radioMuteBtn);
 
     this._radioBoxBtn = new St.Button({
@@ -2198,6 +2265,9 @@ export class Island {
     // saat tidak ada notifikasi.
     this._syncRev();
     this._syncTyre();
+    this._syncTacho();
+    this._syncDrs();
+    this._syncGantry();
 
     if (!this._fx)
       return;
@@ -2533,6 +2603,254 @@ export class Island {
     this._rev.setEnergy((this._cpuUsage || 0) / 100);
   }
 
+  // ---------------------------------------------------------- takometer 3D
+  //
+  // Takometer memakai kotak ikon 40 px di kartu Chrono, bukan slot baru: kolom
+  // instrumen sudah dipatok 208 px (ban 40 + strip 150 + spacing) dan menambah
+  // slot di situ akan menggeser hairline semua kartu. Ikon jam di tile itu
+  // dekoratif — waktunya tetap terbaca sebagai angka besar — jadi di mode full
+  // dia diganti dial analog, dan dikembalikan saat efek dimatikan.
+  _buildTacho() {
+    if (this._tacho || this._tachoPending)
+      return;
+    if (this._opt.fxMode !== 'full')
+      return;
+
+    this._tachoPending = true;
+    const gen = this._fxGen;
+    Promise.all([
+      import('./src/fx/Stage.js'),
+      import('./src/fx/presets/tacho.js'),
+    ]).then(([{Stage}, {tacho: preset}]) => {
+      if (gen !== this._fxGen)
+        return;
+      this._tachoPending = false;
+      if (this._dead || this._tacho || !this._timerTile)
+        return;
+
+      const stage = new Stage({
+        id: preset.id,
+        width: FX_PX,
+        height: FX_PX,
+        preset,
+        fps: this._opt.fxFps,
+      });
+      if (!stage.ready) {
+        stage.destroy();
+        log('noir-island: takometer 3D tidak tersedia di shell ini');
+        return;
+      }
+
+      this._tacho = stage;
+      this._syncTacho();
+      log(`noir-island: takometer 3D siap (${stage.backend})`);
+    }).catch(e => {
+      if (gen === this._fxGen)
+        this._tachoPending = false;
+      log(`noir-island: takometer dilewati: ${e.message}`);
+    });
+  }
+
+  _pushTacho() {
+    if (!this._tacho)
+      return;
+    this._tacho.setUniform('uRpm', (this._cpuUsage || 0) / 100);
+    this._tacho.setUniform('uHot', (this._cpuTemp ?? 0) >= REV_HOT_C ? 1 : 0);
+    this._tacho.setEnergy((this._cpuUsage || 0) / 100);
+  }
+
+  _syncTacho() {
+    const on = this._opt.fxMode === 'full' &&
+      !!this._timerRow?.visible && !this._fullscreen && !this._stowed;
+
+    if (!this._tacho) {
+      // Syarat bangun = syarat tampil: dial yang tidak akan terlihat tidak
+      // perlu timer 30 fps.
+      if (on)
+        this._buildTacho();
+      return;
+    }
+
+    // St.Bin hanya punya satu anak, jadi ikon jam dan dial bergantian memakai
+    // tile yang sama. _tachoOwnsTile mencegah set_child berulang tiap tick.
+    if (on && !this._tachoOwnsTile) {
+      if (this._timerTile.get_child() === this._tacho.widget)
+        this._tachoOwnsTile = true;
+      else {
+        this._timerTile.set_child(this._tacho.widget);
+        this._tachoOwnsTile = true;
+      }
+    } else if (!on && this._tachoOwnsTile) {
+      this._tacho.setVisible(false);
+      if (this._timerTile.get_child() === this._tacho.widget)
+        this._timerTile.set_child(this._timerIcon);
+      this._tachoOwnsTile = false;
+      return;
+    }
+
+    if (this._tachoOwnsTile) {
+      this._tacho.setVisible(true);
+      this._pushTacho();
+    }
+  }
+
+  // ---------------------------------------------------------------- DRS 3D
+  //
+  // Sayap belakang menempati slotnya sendiri di ujung kanan kolom instrumen
+  // kartu telemetri. Bedanya dengan ban dan strip: dia tidak membawa bacaan
+  // angka apa pun, jadi yang dipetakan ke geometri hanya beban CPU — flap
+  // makin datar saat beban naik.
+  _buildDrs() {
+    if (this._drs || this._drsPending)
+      return;
+    if (this._opt.fxMode !== 'full')
+      return;
+
+    this._drsPending = true;
+    const gen = this._fxGen;
+    Promise.all([
+      import('./src/fx/Stage.js'),
+      import('./src/fx/presets/drs.js'),
+    ]).then(([{Stage}, {drs: preset}]) => {
+      if (gen !== this._fxGen)
+        return;
+      this._drsPending = false;
+      if (this._dead || this._drs || !this._drsSlot)
+        return;
+
+      const stage = new Stage({
+        id: preset.id,
+        width: FX_PX,
+        height: FX_PX,
+        preset,
+        fps: this._opt.fxFps,
+      });
+      if (!stage.ready) {
+        stage.destroy();
+        log('noir-island: sayap DRS 3D tidak tersedia di shell ini');
+        return;
+      }
+
+      this._drs = stage;
+      this._drsSlot.add_child(stage.widget);
+      this._syncDrs();
+      log(`noir-island: sayap DRS 3D siap (${stage.backend})`);
+    }).catch(e => {
+      if (gen === this._fxGen)
+        this._drsPending = false;
+      log(`noir-island: sayap DRS dilewati: ${e.message}`);
+    });
+  }
+
+  _pushDrs() {
+    if (!this._drs)
+      return;
+    this._drs.setEnergy((this._cpuUsage || 0) / 100);
+  }
+
+  _syncDrs() {
+    const on = this._opt.fxMode === 'full' &&
+      !!this._telemetryRow?.visible && !this._fullscreen && !this._stowed;
+
+    if (!this._drs) {
+      if (on)
+        this._buildDrs();
+      return;
+    }
+    if (this._drsSlot)
+      this._drsSlot.visible = this._opt.fxMode === 'full';
+    this._drs.setVisible(on);
+    if (on)
+      this._pushDrs();
+  }
+
+  // ------------------------------------------------------------- gantry 3D
+  //
+  // Gantry startlight menggantikan ikon perisai di kartu Ignition. Datanya
+  // bukan angka: yang dipetakan ke geometri hanya status mesin. Stage
+  // menspring uEnergy 0→1, dan tiap lampu di shader punya ambang sendiri,
+  // jadi menyalanya berurutan tanpa timer tambahan di sisi JS.
+  _buildGantry() {
+    if (this._gantry || this._gantryPending)
+      return;
+    if (this._opt.fxMode !== 'full')
+      return;
+
+    this._gantryPending = true;
+    const gen = this._fxGen;
+    Promise.all([
+      import('./src/fx/Stage.js'),
+      import('./src/fx/presets/gantry.js'),
+    ]).then(([{Stage}, {gantry: preset}]) => {
+      if (gen !== this._fxGen)
+        return;
+      this._gantryPending = false;
+      if (this._dead || this._gantry || !this._igniteTile)
+        return;
+
+      const stage = new Stage({
+        id: preset.id,
+        width: FX_PX,
+        height: FX_PX,
+        preset,
+        fps: this._opt.fxFps,
+      });
+      if (!stage.ready) {
+        stage.destroy();
+        log('noir-island: gantry 3D tidak tersedia di shell ini');
+        return;
+      }
+
+      this._gantry = stage;
+      this._syncGantry();
+      log(`noir-island: gantry startlight 3D siap (${stage.backend})`);
+    }).catch(e => {
+      if (gen === this._fxGen)
+        this._gantryPending = false;
+      log(`noir-island: gantry dilewati: ${e.message}`);
+    });
+  }
+
+  _pushGantry() {
+    if (!this._gantry)
+      return;
+    this._gantry.setEnergy(this._igniteState === 'IGNITED' ? 1 : 0);
+  }
+
+  _syncGantry() {
+    const on = this._opt.fxMode === 'full' &&
+      !!this._ignitionRow?.visible && !this._fullscreen && !this._stowed;
+
+    if (!this._gantry) {
+      // Sama seperti takometer: gantry yang tidak terlihat tidak perlu timer.
+      if (on)
+        this._buildGantry();
+      return;
+    }
+
+    // _igniteTile adalah St.Bin; ikon perisai dan gantry bergantian memakai
+    // tile yang sama, dan _gantryOwnsTile mencegah set_child tiap tick.
+    // Kelas --fx mematikan latar giallo tile: gantry punya ruang kosong di
+    // antara tiang, jadi warna kartu di belakangnya akan ikut terlihat.
+    if (on && !this._gantryOwnsTile) {
+      this._igniteTile.set_child(this._gantry.widget);
+      this._igniteTile.add_style_class_name('noir-island-ignite-tile--fx');
+      this._gantryOwnsTile = true;
+    } else if (!on && this._gantryOwnsTile) {
+      this._gantry.setVisible(false);
+      if (this._igniteTile.get_child() === this._gantry.widget)
+        this._igniteTile.set_child(this._igniteIcon);
+      this._igniteTile.remove_style_class_name('noir-island-ignite-tile--fx');
+      this._gantryOwnsTile = false;
+      return;
+    }
+
+    if (this._gantryOwnsTile) {
+      this._gantry.setVisible(true);
+      this._pushGantry();
+    }
+  }
+
   // ------------------------------------------------------------- ban 3D
   //
   // Roda hidup DI DALAM kartu (anak dari slot), bukan chrome. Karena itu dia
@@ -2647,6 +2965,38 @@ export class Island {
     }
     this._tyrePending = false;
 
+    if (this._tacho) {
+      // Kembalikan ikon jam sebelum dial dilepas, kalau tidak tile 40 px di
+      // kartu Chrono tertinggal kosong sampai logout.
+      if (this._tachoOwnsTile && this._timerTile &&
+          this._timerTile.get_child() === this._tacho.widget)
+        this._timerTile.set_child(this._timerIcon);
+      this._tachoOwnsTile = false;
+      this._tacho.destroy();
+      this._tacho = null;
+    }
+    this._tachoPending = false;
+
+    if (this._drs) {
+      this._drs.destroy();
+      this._drs = null;
+    }
+    this._drsPending = false;
+
+    if (this._gantry) {
+      // Kembalikan ikon perisai sebelum gantry dilepas, kalau tidak tile 40 px
+      // di kartu Ignition tertinggal kosong sampai logout.
+      if (this._gantryOwnsTile && this._igniteTile &&
+          this._igniteTile.get_child() === this._gantry.widget)
+        this._igniteTile.set_child(this._igniteIcon);
+      if (this._igniteTile)
+        this._igniteTile.remove_style_class_name('noir-island-ignite-tile--fx');
+      this._gantryOwnsTile = false;
+      this._gantry.destroy();
+      this._gantry = null;
+    }
+    this._gantryPending = false;
+
     this._fxPending = false;
     if (this._fx) {
       this._fx.destroy();
@@ -2659,16 +3009,26 @@ export class Island {
     this._syncLogo();
   }
 
-  _place() {
+  _place(animate = false, mode = Clutter.AnimationMode.EASE_OUT_BACK) {
     if (!this._monitor() || !this._island)
       return;
-    const [x, y] = this._anchor(this._island.width || PILL_W);
-    this._island.set_position(x, y);
+    const w = this._island.width || PILL_W;
+    const [x, y] = this._anchor(w);
+    if (animate) {
+      this._island.ease({
+        x,
+        y,
+        duration: ANIM_MS,
+        mode,
+      });
+    } else {
+      this._island.set_position(x, y);
+    }
     if (this._railLeft && this._railRight) {
       if (this._stowed || !this._island.visible)
         this._syncHorizonRail(0, 0);
       else
-        this._syncHorizonRail(this._island.width || PILL_W, x);
+        this._syncHorizonRail(w, x);
     }
   }
 
@@ -2729,7 +3089,7 @@ export class Island {
     // Input region chrome ditentukan saat actor dipasang, jadi bentuknya diganti
     // dengan pasang-ulang.
     Main.layoutManager.removeChrome(this._island);
-    Main.layoutManager.addChrome(this._island, {affectsInputRegion: on});
+    Main.layoutManager.addChrome(this._island, {affectsInputRegion: on, trackFullscreen: true});
     this._island.set_reactive(on);
     this._place();
     if (on)
@@ -2789,6 +3149,14 @@ export class Island {
   // X11 tidak terkirim ke stage saat klien memegang pointer grab, dan track-input
   // tidak tersedia di Wayland.
   _pollHover() {
+    if (this._fullscreen) {
+      if (this._hoverOn) {
+        this._hoverOn = false;
+        this._hoverIn = 0;
+        this._hoverOut = 0;
+      }
+      return;
+    }
     const mon = this._monitor();
     if (!mon || !this._island)
       return;
@@ -2864,7 +3232,18 @@ export class Island {
   }
 
   _heightFor(level, content) {
-    return level === 'card' ? (CARD_H[content] ?? CARD_H.media) : PILL_H;
+    if (level !== 'card')
+      return PILL_H;
+    const targetRow = this._rowFor(content);
+    if (targetRow && targetRow.has_style_class_name && targetRow.has_style_class_name('noir-island-bento')) {
+      const [, naturalH] = targetRow.get_preferred_height(this._capFor(level, content));
+      if (naturalH > 0)
+        return Math.round(naturalH + DOCK_PAD_B);
+    }
+    const val = CARD_H[content];
+    if (typeof val === 'function')
+      return val(content);
+    return val ?? CARD_H.media;
   }
 
   // Level adalah efek samping dari isi, pointer, klik, dan timer peek — bukan
@@ -2874,6 +3253,8 @@ export class Island {
   _levelFor(content) {
     if (content === 'notif')
       return 'card';
+    if (this._fullscreen)
+      return null;
     if (content === 'media') {
       const bangun = this._awake();
       if (this._cardOpen && bangun)
@@ -2921,6 +3302,8 @@ export class Island {
   // menidurkan pill jam di tengah hover. Clause privacy adalah pengecualian
   // sadar atas doktrin TIER 29 — lihat _privacy().
   _hasContent(player) {
+    if (this._fullscreen)
+      return this._decideState(player) === 'notif';
     return this._decideState(player) !== 'idle' || this._pending.length > 0 ||
       this._hoverOn || this._privacy();
   }
@@ -2949,17 +3332,21 @@ export class Island {
       if (row) row.visible = false;
     const [x, y] = this._anchor(this._island.width);
     this._syncHorizonRail(0, 0);
+    this._island.set_pivot_point(0.5, 0.0);
     this._island.ease({
       height: 0,
       x,
       y,
       opacity: 0,
+      scale_y: 0.9,
       duration: STOW_MS,
-      mode: Clutter.AnimationMode.EASE_IN_QUART,
+      mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
       onComplete: () => {
         // Bisa sudah dibatalkan _unstash sebelum animasi ini selesai.
-        if (this._stowed && this._island)
+        if (this._stowed && this._island) {
           this._island.visible = false;
+          this._island.scale_y = 1.0;
+        }
       },
     });
     log('noir-island: stow');
@@ -2977,10 +3364,70 @@ export class Island {
     island.remove_all_transitions();
     island.visible = true;
     island.set_opacity(255);
+    island.set_pivot_point(0.5, 0.0);
+    island.scale_x = 1.0;
+    island.scale_y = 1.0;
     island.set_size(w, h);
     island.set_position(x, y);
     this._syncHorizonRail(w, x);
     log('noir-island: unhide');
+  }
+
+  _animateHeight(targetH, duration = ANIM_MS, mode = null) {
+    if (!this._island)
+      return;
+    const isExpanding = targetH > (this._island.height || PILL_H);
+    const animMode = mode ?? (isExpanding
+      ? Clutter.AnimationMode.EASE_OUT_BACK
+      : Clutter.AnimationMode.EASE_OUT_CUBIC);
+    this._island.set_pivot_point(0.5, 0.0);
+    this._island.ease({
+      height: targetH,
+      duration,
+      mode: animMode,
+    });
+  }
+
+  _animateWidth(targetW, duration = ANIM_MS, mode = null) {
+    if (!this._island)
+      return;
+    const isExpanding = targetW > (this._island.width || PILL_W);
+    const animMode = mode ?? (isExpanding
+      ? Clutter.AnimationMode.EASE_OUT_BACK
+      : Clutter.AnimationMode.EASE_OUT_CUBIC);
+    const [targetX] = this._anchor(targetW);
+    this._island.set_pivot_point(0.5, 0.0);
+    this._island.ease({
+      width: targetW,
+      x: targetX,
+      duration,
+      mode: animMode,
+      onComplete: () => {
+        if (this._island)
+          this._syncHorizonRail(targetW, targetX);
+      },
+    });
+  }
+
+  _applySquashAndStretch(isExpanding = true) {
+    if (!this._island)
+      return;
+    this._island.set_pivot_point(0.5, 0.0);
+    if (isExpanding) {
+      this._island.scale_x = 0.96;
+      this._island.scale_y = 1.04;
+    } else {
+      this._island.scale_x = 1.03;
+      this._island.scale_y = 0.97;
+    }
+    this._island.ease({
+      scale_x: 1.0,
+      scale_y: 1.0,
+      duration: ANIM_MS,
+      mode: isExpanding
+        ? Clutter.AnimationMode.EASE_OUT_BACK
+        : Clutter.AnimationMode.EASE_OUT_CUBIC,
+    });
   }
 
   _animateTo(level, content) {
@@ -3005,40 +3452,51 @@ export class Island {
     const diffH = h - startH;
 
     if (!wasStowed && (Math.abs(diffW) > 10 || Math.abs(diffH) > 6)) {
-      const dur = 180;
-      const t0 = monoMs();
       if (this._bloomTimerId) {
         GLib.source_remove(this._bloomTimerId);
         this._bloomTimerId = 0;
       }
-      this._bloomTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RAMP_MS, () => {
-        if (!this._island || this._dead || this._stowed) {
-          this._bloomTimerId = 0;
-          return GLib.SOURCE_REMOVE;
-        }
-        const p = Math.min(1, Math.max(0, monoMs() - t0) / dur);
-        const l = 1 - (1 - p) * (1 - p);
-        const curW = Math.round(startW + diffW * l);
-        const curH = Math.round(startH + diffH * l);
-        const [curX, curY] = this._anchor(curW);
-        this._island.set_size(curW, curH);
-        this._island.set_position(curX, curY);
-        this._syncHorizonRail(curW, curX);
-        const pw = Math.max(0, curW - 2 * PROG_INSET);
-        this._progress.set_size(pw, PROGRESS_H);
-        if (p >= 1) {
-          this._bloomTimerId = 0;
-          this._island.set_size(w, h);
-          this._island.set_position(x, y);
-          this._syncHorizonRail(w, x);
-          this._progress.set_size(this._progW, PROGRESS_H);
-          return GLib.SOURCE_REMOVE;
-        }
-        return GLib.SOURCE_CONTINUE;
+      const isExpanding = diffH > 0 || (diffH === 0 && diffW > 0);
+      const animMode = isExpanding
+        ? Clutter.AnimationMode.EASE_OUT_BACK
+        : Clutter.AnimationMode.EASE_OUT_CUBIC;
+
+      this._island.set_pivot_point(0.5, 0.0);
+      if (isExpanding) {
+        this._island.scale_x = 0.96;
+        this._island.scale_y = 1.04;
+      } else {
+        this._island.scale_x = 1.03;
+        this._island.scale_y = 0.97;
+      }
+
+      this._island.ease({
+        width: w,
+        height: h,
+        x,
+        y,
+        scale_x: 1.0,
+        scale_y: 1.0,
+        duration: ANIM_MS,
+        mode: animMode,
+        onComplete: () => {
+          if (this._island) {
+            this._island.set_size(w, h);
+            this._island.set_position(x, y);
+            this._island.scale_x = 1.0;
+            this._island.scale_y = 1.0;
+            this._syncHorizonRail(w, x);
+            this._progress.set_size(this._progW, PROGRESS_H);
+          }
+        },
       });
+      this._syncHorizonRail(w, x);
+      this._progress.set_size(this._progW, PROGRESS_H);
     } else {
       this._island.set_size(w, h);
       this._island.set_position(x, y);
+      this._island.scale_x = 1.0;
+      this._island.scale_y = 1.0;
       this._syncHorizonRail(w, x);
       this._progress.set_size(this._progW, PROGRESS_H);
     }
@@ -3380,7 +3838,7 @@ export class Island {
   // sendiri tanpa diminta adalah alasan orang mematikan fitur; keadaan "mic
   // sedang dipakai" bukan konten, dia peringatan.
   _privacy() {
-    return this._micOn && this._opt.ambientMic;
+    return !this._fullscreen && this._micOn && this._opt.ambientMic;
   }
 
   // -------------------------------------------------------------------- agenda
@@ -3796,7 +4254,7 @@ export class Island {
       // Isi yang habis dibiarkan menempel sampai grace _tick() berhitung (celah
       // antar trek tidak boleh jadi kedip). Pengumuman yang sudah selesai tidak
       // punya alasan untuk tetap duduk di layar.
-      if (content !== 'idle')
+      if (content !== 'idle' || this._fullscreen)
         this._stow();
       return;
     }
@@ -4411,6 +4869,9 @@ export class Island {
     // angka "ERS: 100%" — dua bacaan berbeda untuk satu keadaan yang sama.
     this._pushTyre();
     this._pushRev();
+    this._pushTacho();
+    this._pushDrs();
+    this._pushGantry();
   }
 
   _fillTimer() {
@@ -4586,9 +5047,11 @@ export class Island {
       if (s)
         appName = this._micApp(s);
     }
-    this._radioTitle.set_text(`RADIO PIT WALL · ${appName}`);
-    this._radioHero.set_text(mmss(this._radioDuration));
-    this._radioSub.set_text(isMuted ? 'MUTED · TRANSMISI MATI' : 'TRANSMITTING');
+    this._radioTitle.set_text('AI PIT WALL · SEKAWAN TRIO');
+    this._radioHero.set_text(isMuted ? 'MUTE' : '24/7');
+    this._radioSub.set_text(isMuted
+      ? 'MUTED · SUARA MATI'
+      : (this._micOn ? `REC: ${appName} (${mmss(this._radioDuration)})` : 'STANDBY · 🌸 RAHELA | 🔧 JARVIS | 🤖 FRIDAY'));
     if (this._radioSub) {
       if (isMuted)
         this._radioSub.add_style_class_name('noir-island-radio-live--muted');
@@ -4662,6 +5125,10 @@ export class Island {
       if (this._igniteBtn)
         this._igniteBtn.set_child(new St.Label({text: 'START ENGINE'}));
     }
+    // Tombol langsung memberi umpan balik ke gantry; tanpa ini lampu baru
+    // menyalakan setelah tick berikutnya (500 ms) - terasa seperti tidak
+    // merespons sama sekali.
+    this._pushGantry();
   }
 
   _fetchLyrics(player) {
