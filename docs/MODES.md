@@ -45,9 +45,12 @@ disaring `is_skip_taskbar()`. Nama dipotong 8 karakter dari `WM_CLASS`.
 Tombol dibuat ulang setiap tick selama kartu terlihat (lihat roadmap).
 
 ### Drop
-**Belum berfungsi.** `_droppedFiles` tidak pernah diisi karena tidak ada handler
-`drag-*`. Kartu menampilkan teks kosong dan tombol yang membuka folder Downloads.
-Ini kandidat pertama untuk diimplementasikan atau dihapus.
+Shelf berkas interaktif untuk staging berkas drag-and-drop. Ketika berkas atau URI
+diseret ke atas notch/island, island menampilkan glow border dan beralih ke mode Drop.
+Item yang disimpan menampilkan ikon mime tipe berkas, nama, ukuran, tombol salin URI/path
+ke clipboard, tombol buka via default app/Nautilus, tombol hapus per item, serta tombol
+BERSIHKAN dan DOWNLOADS. Saat berkas baru di-drop di luar mode kartu, notifikasi peek
+singkat muncul mengonfirmasi berkas berhasil ditampung di staging shelf.
 
 ### Clipboard
 Membaca clipboard sistem setiap tick 500 ms (bahkan saat kartu tertutup),

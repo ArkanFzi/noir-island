@@ -10,9 +10,7 @@ Nomor merujuk ke tabel temuan di `docs/ARCHITECTURE.md` §14.
       dengan repo, lalu hapus ketergantungan pada folder `builds/`. Tambahkan
       pemeriksaan di `install.sh`: kalau `CURRENT` ada dan menunjuk build lain,
       cetak peringatan bahwa kode yang berjalan bukan kode terpasang.
-- [ ] **#6 Drop Zone.** Pilih satu: implementasikan drag-and-drop
-      (`St` drop target di actor island, isi `_droppedFiles`), atau hapus mode
-      ini dari nav supaya tidak menjanjikan yang tidak ada.
+- [x] **#6 Drop Zone.** Implementasi drag-and-drop shelf selesai (St drop target di actor island, staging shelf, preview ikon/ukuran, aksi buka/salin/hapus, dan notifikasi peek).
 - [ ] **#7 Banner takeover.** Tambah kunci `take-over-banners` (default `true`).
       Kalau mati, island tetap menampilkan notifikasi tetapi `bannerBlocked`
       tidak pernah disentuh. Wajib untuk siapa pun yang pernah kehilangan banner
