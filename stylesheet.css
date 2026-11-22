@@ -22,12 +22,29 @@
      Kolom    label stat 104 rata kiri · angka stat rata kanan · zona C 208 */
 
 .noir-island {
-  font-family: Inter;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
   font-size: 11px;
   color: #f2f2f2;
-  background-color: #0b0b0f;
-  border-radius: 0 0 22px 22px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+  background-color: rgba(13, 14, 18, 0.82);
+  border-radius: 0 0 24px 24px;
+  box-shadow: inset 0 -1px 0 0 rgba(255, 255, 255, 0.12),
+              inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
+              inset -1px 0 0 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Modern liquid glass modifier & ambient bottom-glow */
+.noir-island--glass {
+  background-color: rgba(13, 14, 18, 0.82);
+  box-shadow: inset 0 -1px 0 0 rgba(255, 255, 255, 0.12),
+              inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
+              inset -1px 0 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.noir-island--ambient-glow {
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45),
+              inset 0 -1px 0 0 rgba(255, 255, 255, 0.12),
+              inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
+              inset -1px 0 0 0 rgba(255, 255, 255, 0.08);
 }
 
 /* F1 Horizon Telemetry Rail (Cockpit Horizon Line) */
@@ -92,7 +109,7 @@
    lebar kolom mengikuti isinya dan garis pemisah melompat-lompat saat user
    berpindah menu — satu-satunya hal yang paling terlihat mata. */
 .noir-island-zone {
-  width: 208px;
+  width: 248px;
   spacing: 8px;
 }
 
@@ -551,21 +568,14 @@
   box-shadow: inset 0 0 0 1px rgba(218, 41, 28, 0.50);
 }
 
-/* Cockpit Switcher Nav Bar */
-.noir-island-nav-box {
+/* Legacy F1 Dock (Deprecated - to be removed in JS Task 3) */
+.noir-island-nav-box,
+.noir-island-dock,
+.noir-island-nav-dock {
   spacing: 4px;
+  margin-bottom: 0px;
 }
 
-/* Footer dock bersama. Semua kartu memakai satu dock ini, jadi posisinya tidak
-   pernah bergeser saat isi kartu berganti dan tidak ikut ter-wipe. Napas 8 px di
-   bawah dock harus dibayar oleh tinggi card: DOCK_PAD_B di JS memakai angka yang
-   sama, kalau tidak isinya terpotong diam-diam. */
-.noir-island-dock {
-  margin-bottom: 8px;
-}
-
-/* Target sentuh 24x24. Sebelumnya 11 px dengan padding 2x4: sembilan tombol
-   harus dibidik satu per satu, dan itu terbaca sebagai deretan angka kecil. */
 .noir-island-nav-btn {
   width: 24px;
   height: 24px;
@@ -576,33 +586,12 @@
   color: rgba(242, 242, 242, 0.40);
 }
 
-/* Kelas per-menu dipertahankan (JS memakainya untuk menandai mode yang sedang
-   aktif), tapi warnanya tidak lagi ikut warna menu. Sembilan warna dalam satu
-   baris adalah cara tercepat membuat kartu terlihat keriting. */
-.noir-island-nav-btn--media,
-.noir-island-nav-btn--telemetry,
-.noir-island-nav-btn--timer,
-.noir-island-nav-btn--radar,
-.noir-island-nav-btn--drop,
-.noir-island-nav-btn--clip,
-.noir-island-nav-btn--cmd,
-.noir-island-nav-btn--radio,
-.noir-island-nav-btn--ignition,
-.noir-island-nav-btn--weather {
-  color: rgba(242, 242, 242, 0.40);
-}
-
 .noir-island-nav-btn:hover {
   background-color: rgba(255, 255, 255, 0.08);
-  color: rgba(242, 242, 242, 0.92);
 }
 
-/* Mode aktif ditandai garis Rosso di kaki tombol, bukan kotak terang: yang
-   dipilih harus terbaca tanpa membuat seluruh dock ikut menyala. */
 .noir-island-nav-btn--active {
-  background-color: transparent;
   box-shadow: inset 0 -2px 0 #da291c;
-  color: #f5f5f5;
 }
 
 /* 4-Tire F1 Thermal Heatmap */
@@ -624,6 +613,13 @@
 .noir-island-rev-slot {
   width: 150px;
   height: 12px;
+}
+
+/* Slot sayap DRS 3D: 40 px di ujung kanan kolom instrumen. Tanpa bingkai
+   sendiri — sayapnya mengisi kotak, dan latar kartu sudah jadi latarnya. */
+.noir-island-drs-slot {
+  width: 40px;
+  height: 40px;
 }
 
 .noir-island-fx-slot {
@@ -833,6 +829,14 @@
   box-shadow: inset 0 0 0 1px rgba(254, 211, 0, 0.5);
 }
 
+/* Saat gantry 3D memakai tile: latar giallo diganti karbon, karena di antara
+   tiang gantry ada ruang kosong yang tembus ke tile. Bingkainya tetap ada
+   supaya tile tidak menyatu dengan latar kartu. */
+.noir-island-ignite-tile--fx {
+  background-color: rgba(14, 14, 18, 0.92);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+}
+
 .noir-island-ignite-btn {
   padding: 5px 12px;
   border-radius: 8px;
@@ -859,4 +863,144 @@
    tanpa terlihat mata. */
 .noir-island-fx {
   background-color: rgba(0, 0, 0, 0.004);
+}
+
+/* ==========================================================================
+   Modern Bento Grid Layout Tokens
+   ========================================================================== */
+.noir-island-bento,
+.noir-island-bento-grid {
+  spacing: 10px;
+  padding: 10px 14px;
+}
+
+.noir-island-bento-card {
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  padding: 10px;
+  spacing: 8px;
+}
+
+.noir-island-bento-primary {
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  padding: 10px;
+  spacing: 8px;
+}
+
+.noir-island-bento-secondary {
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  padding: 8px 10px;
+  spacing: 6px;
+}
+
+.noir-island-bento-tile {
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* ==========================================================================
+   MediaMate-Style HUD Tokens
+   ========================================================================== */
+.noir-island-hud {
+  height: 28px;
+  min-height: 28px;
+  spacing: 8px;
+  y-align: center;
+}
+
+.noir-island-hud-pill {
+  height: 28px;
+  min-height: 28px;
+  border-radius: 0 0 14px 14px;
+  background-color: rgba(13, 14, 18, 0.88);
+  box-shadow: inset 0 -1px 0 0 rgba(255, 255, 255, 0.12),
+              inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
+              inset -1px 0 0 0 rgba(255, 255, 255, 0.08);
+  padding: 0 12px;
+  spacing: 8px;
+}
+
+.noir-island-hud-slider {
+  min-height: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.noir-island-hud-fill {
+  min-height: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background-color: #f2f2f2;
+}
+
+.noir-island-hud-label {
+  font-family: Inter, Titillium Web, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(242, 242, 242, 0.92);
+}
+
+.noir-island-hud-icon {
+  color: #f2f2f2;
+}
+
+/* ==========================================================================
+   Waveform Scrubber Tokens
+   ========================================================================== */
+.noir-island-wave {
+  spacing: 2px;
+  y-align: center;
+  height: 16px;
+}
+
+.noir-island-wave-bar {
+  width: 2px;
+  min-height: 4px;
+  border-radius: 1px;
+  background-color: rgba(242, 242, 242, 0.35);
+  transition-duration: 100ms;
+}
+
+.noir-island-wave-bar--active {
+  background-color: #f2f2f2;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.40);
+}
+
+.noir-island-wave-scrubber {
+  height: 16px;
+  spacing: 2px;
+  y-align: center;
+}
+
+/* ==========================================================================
+   Drag & Drop Staging Shelf Tokens
+   ========================================================================== */
+.noir-island-drop-shelf {
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  padding: 8px 12px;
+  spacing: 8px;
+  min-height: 48px;
+}
+
+.noir-island-drop-shelf--hover,
+.noir-island-drop-shelf--active {
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+              0 0 12px rgba(255, 255, 255, 0.12);
+}
+
+.noir-island-drop-item {
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.06);
+  padding: 4px 8px;
+  spacing: 6px;
 }
