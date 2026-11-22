@@ -938,7 +938,7 @@ export class Island {
     });
     this._mediaRow.set_clip_to_allocation(true);
 
-    // Left tile: Square album artwork (56x56) with rounded corners (14px) and play/pause overlay
+    // Left tile: Square squircle album artwork (48x48) with rounded corners (13px)
     this._coverTile = new St.Widget({
       layout_manager: new Clutter.BinLayout(),
       style_class: 'noir-island-bento-tile noir-island-cover-tile',
@@ -984,20 +984,24 @@ export class Island {
     this._cover.set_child(this._coverIcon);
     this._coverTile.add_child(this._cover);
 
-    this._btnPlay = this._iconButton('media-playback-pause-symbolic',
-      () => this._transport('PlayPause'),
-      'noir-island-btn--round noir-island-btn--play noir-island-cover-play');
-    this._btnPlay.x_align = Clutter.ActorAlign.CENTER;
-    this._btnPlay.y_align = Clutter.ActorAlign.CENTER;
-    this._coverTile.add_child(this._btnPlay);
-
-    // Right tile: Title, artist marquee, and interactive audio waveform progress seeker
-    const rightTile = new St.BoxLayout({
+    // Center tile: Header badge, title/artist column, and interactive waveform scrubber
+    const centerTile = new St.BoxLayout({
       vertical: true,
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
       style_class: 'noir-island-bento-tile noir-island-media-meta',
     });
+
+    const badgeRow = new St.BoxLayout({
+      style_class: 'noir-island-ios-badge-row',
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._mHeaderBadge = new St.Label({
+      style_class: 'noir-island-ios-badge noir-island-ios-badge--ferrari',
+      text: '🔴 SCUDERIA',
+    });
+    badgeRow.add_child(this._mHeaderBadge);
+    centerTile.add_child(badgeRow);
 
     const metaCol = new St.BoxLayout({
       vertical: true,
@@ -1021,13 +1025,7 @@ export class Island {
     });
     this._mediaCollapse.set_child(metaCol);
     this._mediaCollapse.connect('clicked', () => this._collapse());
-    rightTile.add_child(this._mediaCollapse);
-
-    const seekerRow = new St.BoxLayout({
-      style_class: 'noir-island-media-seeker',
-      x_expand: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    });
+    centerTile.add_child(this._mediaCollapse);
 
     this._waveScrubber = new St.BoxLayout({
       style_class: 'noir-island-wave-scrubber noir-island-wave',
@@ -1068,31 +1066,50 @@ export class Island {
       this._time.set_text(`${mmss(targetSec)} / ${mmss(player.meta.length)}`);
       return Clutter.EVENT_PROPAGATE;
     });
-    seekerRow.add_child(this._waveScrubber);
+    centerTile.add_child(this._waveScrubber);
+
+    // Right tile: Elapsed/total time pill badge and Apple circular transport controls
+    const rightTile = new St.BoxLayout({
+      vertical: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
+      style_class: 'noir-island-bento-tile noir-island-ios-right',
+    });
 
     this._time = new St.Label({
-      style_class: 'noir-island-time noir-island-wave-time',
+      style_class: 'noir-island-ios-badge noir-island-wave-time',
       y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
     });
     this._noEllipsis(this._time);
-    seekerRow.add_child(this._time);
+    rightTile.add_child(this._time);
+
+    const ctrlsRow = new St.BoxLayout({
+      style_class: 'noir-island-ios-ctrls',
+      y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
+    });
 
     this._btnPrev = this._iconButton('media-skip-backward-symbolic',
-      () => this._transport('Previous'), 'noir-island-btn--round');
+      () => this._transport('Previous'), 'noir-island-ios-nav-btn');
+    this._btnPlay = this._iconButton('media-playback-pause-symbolic',
+      () => this._transport('PlayPause'), 'noir-island-ios-circle-btn');
     this._btnNext = this._iconButton('media-skip-forward-symbolic',
-      () => this._transport('Next'), 'noir-island-btn--round');
-    seekerRow.add_child(this._btnPrev);
-    seekerRow.add_child(this._btnNext);
+      () => this._transport('Next'), 'noir-island-ios-nav-btn');
 
-    rightTile.add_child(seekerRow);
+    ctrlsRow.add_child(this._btnPrev);
+    ctrlsRow.add_child(this._btnPlay);
+    ctrlsRow.add_child(this._btnNext);
+    rightTile.add_child(ctrlsRow);
 
-    // Tier 1: Top Bento Row (Left Cover Tile + Right Meta/Seeker Tile)
+    // Tier 1: Top Bento Row (Left Cover Tile + Center Meta Tile + Right iOS Controls Tile)
     const topRow = new St.BoxLayout({
       style_class: 'noir-island-media-top',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
     });
     topRow.add_child(this._coverTile);
+    topRow.add_child(centerTile);
     topRow.add_child(rightTile);
 
     // Tier 2: Dedicated Full-Width Bottom Strip (Synced Lyrics or Ambient Status)
