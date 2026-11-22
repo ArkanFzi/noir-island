@@ -68,6 +68,8 @@ const WEATHER_TICKS = 120;
 // selalu selebar teksnya, dan tombol transport terdorong keluar.
 const PILL_W = 220;
 const PEEK_W = 340;
+const HUD_W = 200;
+const HUD_H = 28;
 // Tinggi pill dan peek: satu baris. Card punya tingginya sendiri (CARD_H).
 const PILL_H = 32;
 // 580 px lama + 40 px slot sayap DRS di kolom instrumen. Kolom teks tidak
@@ -253,6 +255,7 @@ const CARD_H = {
 const LEVEL_W = {
   pill: PILL_W,
   peek: PEEK_W,
+  hud: HUD_W,
 };
 
 // Urutan dock = urutan scroll. Dipakai bersama oleh footer dan _stepNavMode,
@@ -429,6 +432,25 @@ export class Island {
     this._active = null;
     this._lastLevel = 'pill';
     this._clockHiddenByUs = false;
+    this._hudRow = null;
+    this._hudIcon = null;
+    this._hudSlider = null;
+    this._hudFill = null;
+    this._hudLabel = null;
+    this._hudActive = false;
+    this._hudTimerId = 0;
+    this._hudPrevStowed = false;
+    this._hudPrevLevel = 'pill';
+    this._hudPrevContent = null;
+    this._defSink = null;
+    this._sinkSignals = [];
+    this._lastSinkVol = -1;
+    this._lastSinkMuted = null;
+    this._volDebounceId = 0;
+    this._powerProxy = null;
+    this._powerProxyId = 0;
+    this._lastBrightness = -1;
+    this._brightDebounceId = 0;
 
     // Folder extension dipakai untuk mencari aset yang ikut dikirim repo ini
     // (sounds/). Stub memanggil enable(context) dengan objek Extension, yang
@@ -531,6 +553,8 @@ export class Island {
     this._startTray();
     this._startMpris();
     this._startMic();
+    this._startVolume();
+    this._startBrightness();
     this._startAgenda();
     this._startWeather();
     this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
@@ -576,6 +600,31 @@ export class Island {
       GLib.source_remove(this._rampId);
     this._rampId = 0;
     this._ramps?.clear();
+    if (this._hudTimerId)
+      GLib.source_remove(this._hudTimerId);
+    this._hudTimerId = 0;
+    if (this._volDebounceId)
+      GLib.source_remove(this._volDebounceId);
+    this._volDebounceId = 0;
+    if (this._brightDebounceId)
+      GLib.source_remove(this._brightDebounceId);
+    this._brightDebounceId = 0;
+    if (this._powerProxy) {
+      if (this._powerProxyId) {
+        try { this._powerProxy.disconnect(this._powerProxyId); } catch (_) {}
+        this._powerProxyId = 0;
+      }
+      this._powerProxy.run_dispose();
+      this._powerProxy = null;
+    }
+    if (this._defSink && this._sinkSignals) {
+      for (const id of this._sinkSignals) {
+        try { this._defSink.disconnect(id); } catch (_) {}
+      }
+      this._sinkSignals = [];
+    }
+    this._defSink = null;
+    this._hudActive = false;
 
     for (const [obj, id] of this._pairs)
       obj.disconnect(id);
@@ -674,6 +723,11 @@ export class Island {
       this._island.destroy();
       this._island = null;
     }
+    this._hudRow = null;
+    this._hudIcon = null;
+    this._hudSlider = null;
+    this._hudFill = null;
+    this._hudLabel = null;
     this._state = null;
     this._level = null;
     this._shape = '';
@@ -940,7 +994,6 @@ export class Island {
       style_class: 'noir-island-media-seeker',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
-      spacing: 8,
     });
 
     this._waveScrubber = new St.BoxLayout({
@@ -1005,7 +1058,6 @@ export class Island {
       style_class: 'noir-island-media-top',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
-      spacing: 10,
     });
     topRow.add_child(this._coverTile);
     topRow.add_child(rightTile);
@@ -1235,7 +1287,6 @@ export class Island {
       style_class: 'noir-island-bento-tile noir-island-telem-pill',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
-      spacing: 10,
     });
     this._cpuGauge = this._createGaugeRing(36, 3, [0.95, 0.95, 0.95, 0.95]);
     const cpuMeta = new St.BoxLayout({
@@ -1263,7 +1314,6 @@ export class Island {
       style_class: 'noir-island-bento-tile noir-island-telem-pill',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
-      spacing: 10,
     });
     this._ramGauge = this._createGaugeRing(36, 3, [0.4, 0.7, 1.0, 0.95]);
     const ramMeta = new St.BoxLayout({
@@ -1291,7 +1341,6 @@ export class Island {
       style_class: 'noir-island-bento-tile noir-island-telem-pill',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
-      spacing: 10,
     });
     this._netGauge = this._createGaugeRing(36, 3, [0.3, 0.85, 0.5, 0.95]);
     const netMeta = new St.BoxLayout({
@@ -1320,7 +1369,6 @@ export class Island {
       x_expand: true,
       y_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
-      spacing: 10,
     });
     telemGrid.add_child(cpuPill);
     telemGrid.add_child(ramPill);
@@ -1917,6 +1965,43 @@ export class Island {
     this._ignitionRow.add_child(igniteCol2);
 
     this._cardBox.add_child(this._ignitionRow);
+
+    // MediaMate-Style HUD Row
+    this._hudRow = new St.BoxLayout({
+      style_class: 'noir-island-hud noir-island-hud-pill',
+      x_expand: true,
+      y_expand: true,
+      visible: false,
+    });
+    this._hudIcon = new St.Icon({
+      style_class: 'noir-island-hud-icon',
+      icon_size: 16,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._hudSlider = new St.Widget({
+      style_class: 'noir-island-hud-slider',
+      y_align: Clutter.ActorAlign.CENTER,
+      layout_manager: new Clutter.BinLayout(),
+    });
+    this._hudSlider.set_size(100, 6);
+    this._hudFill = new St.Widget({
+      style_class: 'noir-island-hud-fill',
+      x_align: Clutter.ActorAlign.START,
+      y_align: Clutter.ActorAlign.FILL,
+    });
+    this._hudFill.set_size(0, 6);
+    this._hudSlider.add_child(this._hudFill);
+
+    this._hudLabel = new St.Label({
+      style_class: 'noir-island-hud-label',
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._noEllipsis(this._hudLabel);
+
+    this._hudRow.add_child(this._hudIcon);
+    this._hudRow.add_child(this._hudSlider);
+    this._hudRow.add_child(this._hudLabel);
+    this._cardBox.add_child(this._hudRow);
   }
 
   // SFX lewat libcanberra, satu-satunya jalur suara event di shell. Dua berkas
@@ -3293,7 +3378,8 @@ export class Island {
   // terasa sebagai kedip (156 -> 489 px tiap ganti trek, run baseline rig) dan
   // membuat ellipsis tidak pernah bekerja, karena actor selalu selebar teksnya.
   _capFor(level, content) {
-    const want = level === 'card' ? (CARD_W[content] ?? MEDIA_W)
+    const want = level === 'hud' ? HUD_W
+      : level === 'card' ? (CARD_W[content] ?? MEDIA_W)
       : (LEVEL_W[level] ?? PILL_W);
     const mon = this._monitor();
     if (!mon || !Number.isFinite(mon.width))
@@ -3302,6 +3388,8 @@ export class Island {
   }
 
   _heightFor(level, content) {
+    if (level === 'hud')
+      return HUD_H;
     if (level !== 'card')
       return PILL_H;
     const targetRow = this._rowFor(content);
@@ -3398,7 +3486,7 @@ export class Island {
     this._armOutside(false);
     this._setActive(false);
     this._setClock(true);
-    for (const row of [this._pillRow, this._mediaRow, this._notifRow, this._weatherRow, this._telemetryRow, this._timerRow, this._dropRow, this._clipRow, this._cmdRow, this._radioRow, this._radarRow, this._ignitionRow, this._progress])
+    for (const row of [this._pillRow, this._mediaRow, this._notifRow, this._weatherRow, this._telemetryRow, this._timerRow, this._dropRow, this._clipRow, this._cmdRow, this._radioRow, this._radarRow, this._ignitionRow, this._hudRow, this._progress])
       if (row) row.visible = false;
     const [x, y] = this._anchor(this._island.width);
     this._syncHorizonRail(0, 0);
@@ -3596,6 +3684,7 @@ export class Island {
   // pola island yang tumbuh dulu baru menampilkan isinya.
   _rowFor(content) {
     switch (content) {
+      case 'hud': return this._hudRow;
       case 'media': return this._mediaRow;
       case 'notif': return this._notifRow;
       case 'weather': return this._weatherRow;
@@ -3612,7 +3701,8 @@ export class Island {
   }
 
   _fadeTo(level, content) {
-    const rows = level !== 'card' ? [this._pillRow]
+    const rows = level === 'hud' ? [this._hudRow]
+      : level !== 'card' ? [this._pillRow]
       : content === 'media' ? [this._mediaRow, this._progress]
       : [this._rowFor(content)];
     for (const row of rows) {
@@ -3856,6 +3946,266 @@ export class Island {
     } catch (e) {
       this._mixer = null;
       log(`noir-island: Gvc mati: ${e.message}`);
+    }
+  }
+
+  _startVolume() {
+    if (!this._mixer)
+      return;
+    this._sinkSignals = [];
+    try {
+      this._on(this._mixer, 'output-volume-changed', () => this._onVolumeChanged());
+    } catch (_) {}
+    this._on(this._mixer, 'state-changed', (m, state) => {
+      if (state === Gvc.MixerControlState.READY)
+        this._bindDefaultSink();
+    });
+    this._on(this._mixer, 'default-sink-changed', () => {
+      this._bindDefaultSink();
+    });
+    this._on(this._mixer, 'active-output-update', () => {
+      this._bindDefaultSink();
+    });
+    if (this._mixer.get_state() === Gvc.MixerControlState.READY)
+      this._bindDefaultSink();
+  }
+
+  _bindDefaultSink() {
+    if (!this._mixer || this._dead)
+      return;
+    const newSink = this._mixer.get_default_sink();
+    if (this._defSink === newSink)
+      return;
+    if (this._defSink && this._sinkSignals) {
+      for (const id of this._sinkSignals) {
+        try { this._defSink.disconnect(id); } catch (_) {}
+      }
+    }
+    this._sinkSignals = [];
+    this._defSink = newSink;
+    if (!newSink)
+      return;
+
+    this._lastSinkVol = newSink.get_volume();
+    this._lastSinkMuted = newSink.get_is_muted();
+
+    this._sinkSignals.push(newSink.connect('notify::volume', () => {
+      this._onVolumeChanged();
+    }));
+    this._sinkSignals.push(newSink.connect('notify::is-muted', () => {
+      this._onVolumeChanged();
+    }));
+  }
+
+  _onVolumeChanged() {
+    if (!this._defSink || !this._mixer || this._dead)
+      return;
+    const vol = this._defSink.get_volume();
+    const muted = this._defSink.get_is_muted();
+    if (vol === this._lastSinkVol && muted === this._lastSinkMuted)
+      return;
+    this._lastSinkVol = vol;
+    this._lastSinkMuted = muted;
+
+    if (this._volDebounceId) {
+      GLib.source_remove(this._volDebounceId);
+      this._volDebounceId = 0;
+    }
+    this._volDebounceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+      this._volDebounceId = 0;
+      if (this._dead || !this._defSink || !this._mixer)
+        return GLib.SOURCE_REMOVE;
+      const curVol = this._defSink.get_volume();
+      const isMuted = this._defSink.get_is_muted();
+      const maxNorm = this._mixer.get_vol_max_norm() || 65536;
+      const pct = isMuted ? 0 : Math.min(100, Math.max(0, Math.round((curVol / maxNorm) * 100)));
+      let icon = 'audio-volume-muted-symbolic';
+      if (!isMuted && pct > 0) {
+        if (pct < 33)
+          icon = 'audio-volume-low-symbolic';
+        else if (pct < 67)
+          icon = 'audio-volume-medium-symbolic';
+        else
+          icon = 'audio-volume-high-symbolic';
+      }
+      this._showHud('volume', pct, icon, 100);
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
+  _startBrightness() {
+    try {
+      this._powerProxy = Gio.DBusProxy.new_sync(
+        Gio.DBus.session,
+        Gio.DBusProxyFlags.NONE,
+        null,
+        'org.gnome.SettingsDaemon.Power',
+        '/org/gnome/SettingsDaemon/Power',
+        'org.gnome.SettingsDaemon.Power.Screen',
+        null
+      );
+      const val = this._powerProxy.get_cached_property('Brightness');
+      this._lastBrightness = val ? val.unpack() : -1;
+
+      this._powerProxyId = this._powerProxy.connect('g-properties-changed', (proxy, changed) => {
+        const b = changed.lookup_value('Brightness', null);
+        if (b) {
+          const newB = b.unpack();
+          this._onBrightnessChanged(newB);
+        }
+      });
+    } catch (e) {
+      this._powerProxy = null;
+      log(`noir-island: brightness proxy mati: ${e.message}`);
+    }
+  }
+
+  _onBrightnessChanged(newB) {
+    if (this._dead || typeof newB !== 'number')
+      return;
+    if (newB === this._lastBrightness)
+      return;
+    this._lastBrightness = newB;
+
+    if (this._brightDebounceId) {
+      GLib.source_remove(this._brightDebounceId);
+      this._brightDebounceId = 0;
+    }
+    this._brightDebounceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+      this._brightDebounceId = 0;
+      if (this._dead)
+        return GLib.SOURCE_REMOVE;
+      const pct = Math.min(100, Math.max(0, Math.round(newB)));
+      const icon = 'display-brightness-symbolic';
+      this._showHud('brightness', pct, icon, 100);
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
+  _showHud(type, value, icon, max = 100) {
+    if (!this._island || this._dead)
+      return;
+
+    const normMax = max || 100;
+    const pct = Math.min(100, Math.max(0, Math.round((value / normMax) * 100)));
+    let iconName = icon;
+    if (!iconName) {
+      if (type === 'brightness') {
+        iconName = 'display-brightness-symbolic';
+      } else {
+        if (pct === 0)
+          iconName = 'audio-volume-muted-symbolic';
+        else if (pct < 33)
+          iconName = 'audio-volume-low-symbolic';
+        else if (pct < 67)
+          iconName = 'audio-volume-medium-symbolic';
+        else
+          iconName = 'audio-volume-high-symbolic';
+      }
+    }
+
+    if (this._hudIcon)
+      this._hudIcon.set_icon_name(iconName);
+    if (this._hudLabel)
+      this._hudLabel.set_text(`${pct}%`);
+
+    log(`noir-island: hud ${type} ${pct}% icon=${iconName}`);
+
+    const sliderW = 100;
+    const fillW = Math.max(0, Math.min(sliderW, Math.round((pct / 100) * sliderW)));
+    if (this._hudFill) {
+      if (fillW === 0) {
+        this._hudFill.visible = false;
+        this._hudFill.set_width(0);
+      } else {
+        this._hudFill.visible = true;
+        this._hudFill.ease({
+          width: fillW,
+          duration: 120,
+          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+      }
+    }
+
+    const wasStowed = this._stowed;
+    if (!this._hudActive) {
+      this._hudPrevStowed = wasStowed;
+      this._hudPrevLevel = this._lastLevel;
+      this._hudPrevContent = this._lastCardContent;
+      this._hudActive = true;
+    }
+
+    if (this._island)
+      this._island.add_style_class_name('noir-island--hud');
+
+    for (const row of [this._pillRow, this._mediaRow, this._notifRow, this._weatherRow, this._telemetryRow, this._timerRow, this._dropRow, this._clipRow, this._cmdRow, this._radioRow, this._radarRow, this._ignitionRow, this._progress]) {
+      if (row) row.visible = false;
+    }
+    if (this._hudRow) {
+      this._hudRow.visible = true;
+      this._hudRow.opacity = 255;
+    }
+
+    const mon = this._monitor();
+    if (mon) {
+      const w = HUD_W;
+      const h = HUD_H;
+      const [x, y] = this._anchor(w);
+
+      if (wasStowed) {
+        this._stowed = false;
+        this._stowAt = 0;
+        this._island.remove_all_transitions();
+        this._island.visible = true;
+        this._island.set_pivot_point(0.5, 0.0);
+        this._island.set_position(x, y);
+        this._island.set_size(w, 0);
+        this._island.opacity = 0;
+        this._island.scale_y = 0.5;
+        this._island.ease({
+          height: h,
+          opacity: 255,
+          scale_y: 1.0,
+          duration: 240,
+          mode: Clutter.AnimationMode.EASE_OUT_BACK,
+        });
+        this._syncHorizonRail(w, x);
+        this._setActive(true);
+        this._setClock(false);
+      } else {
+        this._animateTo('hud', 'hud');
+      }
+    }
+
+    if (this._hudTimerId) {
+      GLib.source_remove(this._hudTimerId);
+      this._hudTimerId = 0;
+    }
+    this._hudTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1800, () => {
+      this._hudTimerId = 0;
+      this._hideHud();
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
+  _hideHud() {
+    if (!this._hudActive)
+      return;
+    this._hudActive = false;
+    if (this._hudTimerId) {
+      GLib.source_remove(this._hudTimerId);
+      this._hudTimerId = 0;
+    }
+    if (this._island)
+      this._island.remove_style_class_name('noir-island--hud');
+    if (this._hudRow)
+      this._hudRow.visible = false;
+
+    if (this._hudPrevStowed) {
+      this._stow();
+    } else {
+      this._sig = null;
+      this._render();
     }
   }
 
@@ -4267,7 +4617,7 @@ export class Island {
   }
 
   _render() {
-    if (!this._island || this._dead)
+    if (!this._island || this._dead || this._hudActive)
       return;
     // Level dan kartu sebelumnya dicatat sebelum apa pun berubah: wipe butuh
     // row lama yang masih terlihat, dan _animateTo() menimpa _lastLevel.
@@ -4386,6 +4736,8 @@ export class Island {
     this._radioRow.visible = card && content === 'radio';
     this._radarRow.visible = card && content === 'radar';
     this._ignitionRow.visible = card && content === 'ignition';
+    if (this._hudRow)
+      this._hudRow.visible = false;
     // Render ulang di tengah wipe (tick telemetri mengubah angka CPU setiap
     // 500 ms) akan menyembunyikan row lama lewat blok di atas, dan separuh
     // kartu yang belum ter-reveal jadi kosong. Row yang sedang jadi alas wipe
