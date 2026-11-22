@@ -241,7 +241,7 @@ const CARD_W = {
 // jadi berpindah menu tidak pernah mengubah tinggi card.
 const CARD_H = {
   media: 176,
-  notif: NOTIF_H + DOCK_PAD_B,
+  notif: NOTIF_H,
   weather: 176,
   telemetry: 176,
   timer: 176,
@@ -1241,9 +1241,10 @@ export class Island {
     // Baris ini sengaja tidak memakai noir-island-pad supaya rail dan tile
     // menyentuh tepi card; gantinya tile dan tombol membawa margin sendiri.
     this._notifRow = new St.BoxLayout({
-      style_class: 'noir-island-row',
+      style_class: 'noir-island-row noir-island-notif-row',
       x_expand: true,
       y_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
       visible: false,
     });
     this._rail = new St.Widget({style_class: 'noir-island-rail'});
@@ -1282,7 +1283,10 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
       visible: false,
     });
-    const btns = new St.BoxLayout({style_class: 'noir-island-actions'});
+    const btns = new St.BoxLayout({
+      style_class: 'noir-island-actions',
+      y_align: Clutter.ActorAlign.CENTER,
+    });
     btns.add_child(this._badge);
     btns.add_child(this._btnClose);
     btns.add_child(this._actBox);
@@ -3472,6 +3476,13 @@ export class Island {
       cr.closePath();
       cr.setSourceRGBA(0, 0, 0, 1.0);
       cr.fill();
+
+      // Continuous Ferrari Red contour along concave arc
+      cr.arcNegative(0, R, R, 0, -Math.PI / 2);
+      cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
+      cr.setLineWidth(2.0);
+      cr.stroke();
+
       cr.$dispose();
     });
 
@@ -3491,6 +3502,13 @@ export class Island {
       cr.closePath();
       cr.setSourceRGBA(0, 0, 0, 1.0);
       cr.fill();
+
+      // Continuous Ferrari Red contour along concave arc
+      cr.arcNegative(R, R, R, -Math.PI / 2, -Math.PI);
+      cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
+      cr.setLineWidth(2.0);
+      cr.stroke();
+
       cr.$dispose();
     });
 
@@ -3540,9 +3558,10 @@ export class Island {
       return;
     }
 
-    // Island aktif: pisahkan sayap kiri dan kanan mengikuti posisi island
-    const leftW = Math.max(0, x - mon.x);
-    const rightX = Math.round(x + w);
+    const R = 14;
+    // Island aktif: pisahkan sayap kiri dan kanan mengikuti posisi sayap notch
+    const leftW = Math.max(0, (x - R) - mon.x);
+    const rightX = Math.round(x + w + R);
     const rightW = Math.max(0, (mon.x + mon.width) - rightX);
 
     this._railLeft.set_position(mon.x, y);
@@ -5615,23 +5634,28 @@ export class Island {
     this._time.set_text(m.length
       ? `${mmss(elapsed)} / ${mmss(m.length)}` : mmss(elapsed));
     const ratio = m.length ? Math.min(1, Math.max(0, elapsed / m.length)) : 0;
-    // Tick 500 ms jadi anak tangga kalau isinya di-set mentah. Dibuat ease
-    // sepanjang satu interval tick dengan laju datar: gerakan terasa kontinu
-    // tanpa perlu timer tambahan, dan tick berikutnya menyambung dari sini.
+    const isPlaying = player.status === 'Playing';
+    const futureElapsed = (isPlaying && m.length)
+      ? Math.min(m.length, elapsed + (TICK_MS / 1000) * (player.rate || 1.0))
+      : elapsed;
+    const futureRatio = m.length ? Math.min(1, Math.max(0, futureElapsed / m.length)) : 0;
+
+    // Proyeksikan pergerakan playhead ke depan sepanjang TICK_MS dengan laju linear
+    // sehingga animasi meluncur mulus 60fps tanpa lagging atau jitter.
     if (this._progressFill) {
       this._progressFill.ease({
-        width: Math.round(this._progW * ratio),
-        duration: TICK_MS,
-        mode: Clutter.AnimationMode.LINEAR,
+        width: Math.round(this._progW * (isPlaying ? futureRatio : ratio)),
+        duration: isPlaying ? TICK_MS : 120,
+        mode: isPlaying ? Clutter.AnimationMode.LINEAR : Clutter.AnimationMode.EASE_OUT_QUAD,
       });
     }
     if (this._scrubberFill && this._scrubberTrack) {
       const trackW = this._scrubberTrack.get_allocation_box().get_width();
       if (trackW > 0) {
         this._scrubberFill.ease({
-          width: Math.round(trackW * ratio),
-          duration: TICK_MS,
-          mode: Clutter.AnimationMode.LINEAR,
+          width: Math.round(trackW * (isPlaying ? futureRatio : ratio)),
+          duration: isPlaying ? TICK_MS : 120,
+          mode: isPlaying ? Clutter.AnimationMode.LINEAR : Clutter.AnimationMode.EASE_OUT_QUAD,
         });
       }
     }
