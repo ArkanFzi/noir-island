@@ -240,18 +240,18 @@ const CARD_W = {
 // di ketiga keluarga: kartu media dan kartu dash jatuh di 124 px yang sama,
 // jadi berpindah menu tidak pernah mengubah tinggi card.
 const CARD_H = {
-  media: 140,
+  media: 176,
   notif: NOTIF_H + DOCK_PAD_B,
-  weather: DASH_H + DOCK_H + DOCK_PAD_B,
-  telemetry: 140,
-  timer: DASH_H + DOCK_H + DOCK_PAD_B,
-  drop: 140,
-  clip: DASH_H + DOCK_H + DOCK_PAD_B,
-  cmd: DASH_H + DOCK_H + DOCK_PAD_B,
-  radio: DASH_H + DOCK_H + DOCK_PAD_B,
-  radar: DASH_H + DOCK_H + DOCK_PAD_B,
-  ignition: DASH_H + DOCK_H + DOCK_PAD_B,
-  bento: 140,
+  weather: 176,
+  telemetry: 176,
+  timer: 176,
+  drop: 176,
+  clip: 176,
+  cmd: 176,
+  radio: 176,
+  radar: 176,
+  ignition: 176,
+  bento: 176,
 };
 
 const LEVEL_W = {
@@ -263,16 +263,16 @@ const LEVEL_W = {
 // Urutan dock = urutan scroll. Dipakai bersama oleh footer dan _stepNavMode,
 // supaya dua daftar yang bisa berbeda tidak pernah ada.
 const NAV_ITEMS = [
-  { id: 'media', icon: 'audio-x-generic-symbolic' },
-  { id: 'telemetry', icon: 'utilities-system-monitor-symbolic' },
-  { id: 'timer', icon: 'preferences-system-time-symbolic' },
-  { id: 'radar', icon: 'find-location-symbolic' },
-  { id: 'drop', icon: 'folder-download-symbolic' },
-  { id: 'clip', icon: 'edit-copy-symbolic' },
-  { id: 'cmd', icon: 'utilities-terminal-symbolic' },
-  { id: 'radio', icon: 'audio-input-microphone-symbolic' },
-  { id: 'ignition', icon: 'security-high-symbolic' },
-  { id: 'weather', icon: 'weather-clear-symbolic' },
+  { id: 'media', icon: 'audio-x-generic-symbolic', label: 'Media' },
+  { id: 'telemetry', icon: 'utilities-system-monitor-symbolic', label: 'Telem' },
+  { id: 'timer', icon: 'preferences-system-time-symbolic', label: 'Timer' },
+  { id: 'drop', icon: 'folder-download-symbolic', label: 'Drop' },
+  { id: 'clip', icon: 'edit-copy-symbolic', label: 'Clip' },
+  { id: 'weather', icon: 'weather-clear-symbolic', label: 'Cuaca' },
+  { id: 'radio', icon: 'audio-input-microphone-symbolic', label: 'Radio' },
+  { id: 'radar', icon: 'find-location-symbolic', label: 'Radar' },
+  { id: 'cmd', icon: 'utilities-terminal-symbolic', label: 'Cmd' },
+  { id: 'ignition', icon: 'security-high-symbolic', label: 'Power' },
 ];
 
 function monoMs() {
@@ -923,8 +923,10 @@ export class Island {
     this._cardBox.add_child(this._pillRow);
     island.add_child(this._cardBox);
 
-    // Modern Bento Grid eliminates the bottom 10-button dock footer
+    // Modern Bento Grid with sleek mini capsule pill tabs
     this._dock = null;
+    this._pillTabs = this._buildPillTabs();
+    island.add_child(this._pillTabs);
 
     // --------------------------------------------------- Bento Media Card
     this._mediaRow = new St.BoxLayout({
@@ -2180,6 +2182,70 @@ export class Island {
     for (const [id, btn] of this._dockBtns) {
       btn.set_style_class_name(`noir-island-nav-btn noir-island-nav-btn--${id}`
         + (id === mode ? ' noir-island-nav-btn--active' : ''));
+    }
+  }
+
+  _buildPillTabs() {
+    const box = new St.BoxLayout({
+      style_class: 'noir-island-pill-tabs',
+      x_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
+    });
+    this._pillTabBtns = new Map();
+    for (const item of NAV_ITEMS) {
+      const btn = new St.Button({
+        style_class: `noir-island-pill-tab noir-island-pill-tab--${item.id}`,
+        can_focus: false,
+      });
+      const inner = new St.BoxLayout({
+        style_class: 'noir-island-pill-tab-inner',
+        y_align: Clutter.ActorAlign.CENTER,
+      });
+      inner.add_child(new St.Icon({
+        icon_name: item.icon,
+        icon_size: 11,
+        style_class: 'noir-island-pill-tab-icon',
+      }));
+      if (item.label) {
+        inner.add_child(new St.Label({
+          text: item.label,
+          style_class: 'noir-island-pill-tab-label',
+        }));
+      }
+      btn.set_child(inner);
+      btn.connect('clicked', () => this._goToMode(item.id));
+      box.add_child(btn);
+      this._pillTabBtns.set(item.id, btn);
+    }
+    box.connect('scroll-event', (actor, event) => {
+      const dir = event.get_scroll_direction();
+      let step = 0;
+      if (dir === Clutter.ScrollDirection.UP || dir === Clutter.ScrollDirection.LEFT)
+        step = -1;
+      else if (dir === Clutter.ScrollDirection.DOWN || dir === Clutter.ScrollDirection.RIGHT)
+        step = 1;
+      else if (dir === Clutter.ScrollDirection.SMOOTH) {
+        const [, dy] = event.get_scroll_delta();
+        if (dy < -0.1) step = -1;
+        else if (dy > 0.1) step = 1;
+      }
+      if (step !== 0) {
+        this._stepNavMode(step);
+        return Clutter.EVENT_STOP;
+      }
+      return Clutter.EVENT_PROPAGATE;
+    });
+    return box;
+  }
+
+  _syncPillTabs(mode) {
+    if (!this._pillTabBtns || this._pillTabsMode === mode)
+      return;
+    this._pillTabsMode = mode;
+    for (const [id, btn] of this._pillTabBtns) {
+      btn.set_style_class_name(`noir-island-pill-tab noir-island-pill-tab--${id}`
+        + (id === mode ? ' noir-island-pill-tab--active' : ''));
     }
   }
 
@@ -3496,8 +3562,10 @@ export class Island {
     const targetRow = this._rowFor(content);
     if (targetRow && targetRow.has_style_class_name && targetRow.has_style_class_name('noir-island-bento')) {
       const [, naturalH] = targetRow.get_preferred_height(this._capFor(level, content));
-      if (naturalH > 0)
-        return Math.round(naturalH + DOCK_PAD_B);
+      if (naturalH > 0) {
+        const tabsH = (this._pillTabs && content !== 'notif') ? 34 : 0;
+        return Math.round(naturalH + tabsH + DOCK_PAD_B);
+      }
     }
     const val = CARD_H[content];
     if (typeof val === 'function')
@@ -5184,6 +5252,10 @@ export class Island {
     if (this._dock)
       this._dock.visible = false;
     this._syncDock(content);
+    if (this._pillTabs) {
+      this._pillTabs.visible = card && content !== 'notif';
+      this._syncPillTabs(content);
+    }
 
     // Wipe hanya untuk perpindahan yang terlihat: buka kartu pertama, atau
     // pindah menu. Notifikasi punya ukuran sendiri dan tidak ikut di-wipe.
@@ -6405,7 +6477,7 @@ export class Island {
     if (isOverdrive) {
       if (this._drsBadge) {
         this._drsBadge.set_text('SHIFT 13K');
-        this._drsBadge.set_style('color: #fed300; background-color: rgba(254, 211, 0, 0.22); box-shadow: inset 0 0 0 1px rgba(254, 211, 0, 0.5);');
+        this._drsBadge.set_style('color: #ffffff; background-color: rgba(218, 41, 28, 0.35); box-shadow: inset 0 0 0 1px rgba(218, 41, 28, 0.8);');
       }
       const flashOn = (monoMs() % 160) < 80;
       for (const {led} of this._revLeds) {
