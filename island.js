@@ -11,10 +11,12 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gvc from 'gi://Gvc';
 import GWeather from 'gi://GWeather';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Soup from 'gi://Soup?version=3.0';
 import St from 'gi://St';
 
+import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Urgency} from 'resource:///org/gnome/shell/ui/messageTray.js';
 
@@ -243,7 +245,7 @@ const CARD_H = {
   weather: DASH_H + DOCK_H + DOCK_PAD_B,
   telemetry: 140,
   timer: DASH_H + DOCK_H + DOCK_PAD_B,
-  drop: DASH_H + DOCK_H + DOCK_PAD_B,
+  drop: 140,
   clip: DASH_H + DOCK_H + DOCK_PAD_B,
   cmd: DASH_H + DOCK_H + DOCK_PAD_B,
   radio: DASH_H + DOCK_H + DOCK_PAD_B,
@@ -416,6 +418,9 @@ export class Island {
     this._timerAccum = 0;
     this._timerMode = 'pomodoro';
     this._droppedFiles = [];
+    this._lastDropTime = 0;
+    this._dragMonitor = null;
+    this._xdndEndId = 0;
     this._clipStack = [];
     this._lastClipText = '';
     this._cmdOutput = 'READY · PIT WALL V6';
@@ -555,6 +560,7 @@ export class Island {
     this._startMic();
     this._startVolume();
     this._startBrightness();
+    this._startDnd();
     this._startAgenda();
     this._startWeather();
     this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
@@ -625,6 +631,14 @@ export class Island {
     }
     this._defSink = null;
     this._hudActive = false;
+    if (this._dragMonitor) {
+      try { DND.removeDragMonitor(this._dragMonitor); } catch (_) {}
+      this._dragMonitor = null;
+    }
+    if (this._xdndEndId && Main.xdndHandler) {
+      try { Main.xdndHandler.disconnect(this._xdndEndId); } catch (_) {}
+      this._xdndEndId = 0;
+    }
 
     for (const [obj, id] of this._pairs)
       obj.disconnect(id);
@@ -779,6 +793,21 @@ export class Island {
     });
     island.set_size(PILL_W, PILL_H);
     island.set_clip_to_allocation(true);
+    island._delegate = this;
+    try {
+      island.connect('drag-enter', () => {
+        if (this._stowed || !this._cardOpen || this._cardMode !== 'drop') {
+          this._wake();
+          this._cardOpen = true;
+          this._cardMode = 'drop';
+          this._render();
+        }
+        this._dropShelf?.add_style_class_name('noir-island-drop-shelf--hover');
+      });
+      island.connect('drag-leave', () => {
+        this._dropShelf?.remove_style_class_name('noir-island-drop-shelf--hover');
+      });
+    } catch (_) {}
     this._island = island;
     // Poros 3D di tengah: tanpa ini rotasi berputar di sudut kiri-atas dan
     // island tampak melompat, bukan miring. pivot_point_z hanya berpengaruh
@@ -1504,22 +1533,42 @@ export class Island {
     // --------------------------------------------------- Rosso Notch Drop Shelf
     this._dropRow = new St.BoxLayout({
       style_class: 'noir-island-dash',
+      vertical: true,
       x_expand: true,
       y_expand: true,
       visible: false,
     });
+
+    this._dropShelf = new St.BoxLayout({
+      style_class: 'noir-island-drop-shelf',
+      vertical: true,
+      x_expand: true,
+      y_expand: true,
+      reactive: true,
+    });
+    this._dropShelf._delegate = this;
+
     this._dropCollapse = new St.Button({
       style_class: 'noir-island-pillbtn',
       x_expand: true,
+      y_expand: true,
       x_align: Clutter.ActorAlign.FILL,
       y_align: Clutter.ActorAlign.CENTER,
       can_focus: false,
     });
     this._dropCollapse.connect('clicked', () => this._collapse());
 
+    this._dropEmptyBox = new St.BoxLayout({
+      style_class: 'noir-island-drop-empty',
+      x_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.CENTER,
+      x_expand: true,
+      y_expand: true,
+    });
+
     this._dropTile = new St.Bin({
       style_class: 'noir-island-drop-tile',
-      x_align: Clutter.ActorAlign.FILL,
+      x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._dropIcon = new St.Icon({
@@ -1530,33 +1579,66 @@ export class Island {
     });
     this._dropTile.set_child(this._dropIcon);
 
-    const dropCol1 = this._statCol();
-    const dropHead = this._titleRow();
-    this._dropTitle = dropHead.title;
-    this._dropHero = dropHead.hero;
-    const dropStat = this._stat('UKURAN');
-    this._dropSub = dropStat.value;
-    dropCol1.add_child(dropHead.row);
-    dropCol1.add_child(dropStat.row);
-
-    this._dropCollapse.set_child(this._infoBox(this._dropTile, dropCol1));
-
-    const dropCol2 = new St.BoxLayout({
-      style_class: 'noir-island-ctl noir-island-zone',
+    const emptyTextCol = new St.BoxLayout({
+      vertical: true,
       y_align: Clutter.ActorAlign.CENTER,
-      x_align: Clutter.ActorAlign.END,
     });
+    this._dropTitle = new St.Label({
+      style_class: 'noir-island-drop-empty-title',
+      text: 'ROSSO NOTCH DROP',
+    });
+    this._dropSub = new St.Label({
+      style_class: 'noir-island-drop-empty-sub',
+      text: 'Tarik berkas dari Files / Browser ke notch',
+    });
+    emptyTextCol.add_child(this._dropTitle);
+    emptyTextCol.add_child(this._dropSub);
+
+    this._dropEmptyBox.add_child(this._dropTile);
+    this._dropEmptyBox.add_child(emptyTextCol);
+    this._dropCollapse.set_child(this._dropEmptyBox);
+    this._dropShelf.add_child(this._dropCollapse);
+
+    this._dropItemsBox = new St.BoxLayout({
+      vertical: true,
+      x_expand: true,
+      y_expand: true,
+      visible: false,
+    });
+    this._dropShelf.add_child(this._dropItemsBox);
+
+    const dropCtlRow = new St.BoxLayout({
+      style_class: 'noir-island-drop-ctl',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
+    this._dropHero = new St.Label({
+      style_class: 'noir-island-drop-status',
+      text: '0 BERKAS',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
+    const dropBtns = new St.BoxLayout({
+      style_class: 'noir-island-drop-actions',
+      x_align: Clutter.ActorAlign.END,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
     this._dropOpenBtn = new St.Button({
       style_class: 'noir-island-drop-btn',
       can_focus: true,
     });
-    this._dropOpenBtn.set_child(new St.Label({text: 'DOWNLOADS'}));
-    this._dropOpenBtn.connect('clicked', () => {
-      try {
-        const dlDir = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) || GLib.get_home_dir();
-        Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(dlDir, null), null);
-      } catch (_) {}
+    this._dropOpenBtn.set_child(new St.Label({text: 'BUKA DI FILES'}));
+    this._dropOpenBtn.connect('clicked', () => this._openDropped());
+
+    this._dropCopyBtn = new St.Button({
+      style_class: 'noir-island-drop-btn',
+      can_focus: true,
     });
+    this._dropCopyBtn.set_child(new St.Label({text: 'SALIN PATH'}));
+    this._dropCopyBtn.connect('clicked', () => this._copyDroppedPath());
 
     this._dropClearBtn = new St.Button({
       style_class: 'noir-island-drop-btn',
@@ -1568,12 +1650,15 @@ export class Island {
       this._fillDrop();
     });
 
-    dropCol2.add_child(this._dropOpenBtn);
-    dropCol2.add_child(this._dropClearBtn);
+    dropBtns.add_child(this._dropOpenBtn);
+    dropBtns.add_child(this._dropCopyBtn);
+    dropBtns.add_child(this._dropClearBtn);
 
-    this._dropRow.add_child(this._dropCollapse);
-    this._dropRow.add_child(this._hairline('card'));
-    this._dropRow.add_child(dropCol2);
+    dropCtlRow.add_child(this._dropHero);
+    dropCtlRow.add_child(dropBtns);
+
+    this._dropRow.add_child(this._dropShelf);
+    this._dropRow.add_child(dropCtlRow);
 
     this._cardBox.add_child(this._dropRow);
 
@@ -4209,6 +4294,376 @@ export class Island {
     }
   }
 
+  // --------------------------------------------------- Drag & Drop Staging Shelf
+  _startDnd() {
+    this._dragMonitor = {
+      dragMotion: (dragEvent) => this._onDragMotion(dragEvent),
+      dragDrop: (dropEvent) => this._onDragDrop(dropEvent),
+    };
+    try {
+      DND.addDragMonitor(this._dragMonitor);
+    } catch (_) {}
+
+    if (Main.xdndHandler) {
+      try {
+        this._xdndEndId = Main.xdndHandler.connect('drag-end', () => {
+          if (this._dropShelf) {
+            this._dropShelf.remove_style_class_name('noir-island-drop-shelf--hover');
+            this._dropShelf.remove_style_class_name('noir-island-drop-shelf--active');
+          }
+        });
+      } catch (_) {}
+    }
+  }
+
+  _onDragMotion(dragEvent) {
+    if (this._dead || !this._island)
+      return DND.DragMotionResult.CONTINUE;
+
+    const mon = this._monitor();
+    if (!mon)
+      return DND.DragMotionResult.CONTINUE;
+
+    const panelH = Main.panel?.height || 32;
+    const notchCenter = this._clockCenter();
+    const inNotchZone = (
+      dragEvent.y >= mon.y &&
+      dragEvent.y <= mon.y + panelH + 90 &&
+      Math.abs(dragEvent.x - notchCenter) <= 220
+    );
+
+    const isOverIsland = (
+      this._island.visible &&
+      (dragEvent.targetActor === this._island || this._island.contains(dragEvent.targetActor))
+    );
+
+    if (inNotchZone || isOverIsland) {
+      if (this._stowed || !this._cardOpen || this._cardMode !== 'drop') {
+        this._wake();
+        this._cardOpen = true;
+        this._cardMode = 'drop';
+        this._render();
+      }
+      if (this._dropShelf)
+        this._dropShelf.add_style_class_name('noir-island-drop-shelf--hover');
+      return DND.DragMotionResult.COPY_DROP;
+    }
+
+    if (this._dropShelf)
+      this._dropShelf.remove_style_class_name('noir-island-drop-shelf--hover');
+
+    return DND.DragMotionResult.CONTINUE;
+  }
+
+  _onDragDrop(dropEvent) {
+    if (this._dead || !this._island)
+      return DND.DragDropResult.CONTINUE;
+
+    if (this._dropShelf)
+      this._dropShelf.remove_style_class_name('noir-island-drop-shelf--hover');
+
+    const mon = this._monitor();
+    const panelH = Main.panel?.height || 32;
+    const notchCenter = this._clockCenter();
+    const [dropX, dropY] = dropEvent.clutterEvent ? dropEvent.clutterEvent.get_coords() : [0, 0];
+
+    const inNotchZone = mon && (
+      dropY >= mon.y &&
+      dropY <= mon.y + panelH + 120 &&
+      Math.abs(dropX - notchCenter) <= 240
+    );
+
+    const isOverIsland = (
+      this._island.visible &&
+      (dropEvent.targetActor === this._island || this._island.contains(dropEvent.targetActor))
+    );
+
+    if (inNotchZone || isOverIsland) {
+      if (this._dropShelf) {
+        this._dropShelf.add_style_class_name('noir-island-drop-shelf--active');
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
+          if (!this._dead && this._dropShelf)
+            this._dropShelf.remove_style_class_name('noir-island-drop-shelf--active');
+          return GLib.SOURCE_REMOVE;
+        });
+      }
+      this._acceptDroppedItems(dropEvent.source || dropEvent.dropActor, dropEvent.dropActor);
+      return DND.DragDropResult.SUCCESS;
+    }
+
+    return DND.DragDropResult.CONTINUE;
+  }
+
+  handleDragOver(source, actor, x, y, time) {
+    if (this._stowed || !this._cardOpen || this._cardMode !== 'drop') {
+      this._wake();
+      this._cardOpen = true;
+      this._cardMode = 'drop';
+      this._render();
+    }
+    if (this._dropShelf)
+      this._dropShelf.add_style_class_name('noir-island-drop-shelf--hover');
+    return DND.DragMotionResult.COPY_DROP;
+  }
+
+  acceptDrop(source, actor, x, y, time) {
+    if (this._dropShelf) {
+      this._dropShelf.remove_style_class_name('noir-island-drop-shelf--hover');
+      this._dropShelf.add_style_class_name('noir-island-drop-shelf--active');
+      GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
+        if (!this._dead && this._dropShelf)
+          this._dropShelf.remove_style_class_name('noir-island-drop-shelf--active');
+        return GLib.SOURCE_REMOVE;
+      });
+    }
+    this._acceptDroppedItems(source, actor);
+    return true;
+  }
+
+  _acceptDroppedItems(source, actor) {
+    const now = monoMs();
+    if (this._lastDropTime && (now - this._lastDropTime) < 500)
+      return;
+    this._lastDropTime = now;
+
+    const uris = this._extractUrisFromSource(source, actor);
+    if (uris.length > 0) {
+      this._addDroppedUris(uris);
+    } else {
+      this._fetchDndSelectionUris(asyncUris => {
+        if (asyncUris && asyncUris.length > 0)
+          this._addDroppedUris(asyncUris);
+      });
+    }
+  }
+
+  _addDroppedUris(uris) {
+    if (!uris || uris.length === 0)
+      return;
+    const newItems = uris.map(u => this._fileInfoFromUri(u));
+    const existingUris = new Set(this._droppedFiles.map(f => f.uri));
+    const toAdd = newItems.filter(item => !existingUris.has(item.uri));
+    if (toAdd.length === 0)
+      return;
+    this._droppedFiles = [...toAdd, ...this._droppedFiles].slice(0, 10);
+    this._wake();
+    this._cardOpen = true;
+    this._cardMode = 'drop';
+    this._fillDrop();
+    this._render();
+  }
+
+  _extractUrisFromSource(source, actor) {
+    const uris = [];
+    if (!source && !actor)
+      return uris;
+
+    if (Array.isArray(source?.uris))
+      uris.push(...source.uris);
+    else if (typeof source?.uri === 'string')
+      uris.push(source.uri);
+
+    if (typeof source?.get_uris === 'function') {
+      try {
+        const u = source.get_uris();
+        if (Array.isArray(u))
+          uris.push(...u);
+      } catch (_) {}
+    }
+    if (typeof source?.get_uri_list === 'function') {
+      try {
+        const u = source.get_uri_list();
+        if (Array.isArray(u))
+          uris.push(...u);
+        else if (typeof u === 'string')
+          uris.push(...u.split(/[\r\n]+/));
+      } catch (_) {}
+    }
+
+    if (source?.realFile?.get_uri)
+      uris.push(source.realFile.get_uri());
+    if (source?.file?.get_uri)
+      uris.push(source.file.get_uri());
+    if (typeof source?.getFiles === 'function') {
+      try {
+        const files = source.getFiles();
+        if (Array.isArray(files)) {
+          for (const f of files) {
+            if (f?.get_uri)
+              uris.push(f.get_uri());
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (actor?._delegate)
+      uris.push(...this._extractUrisFromSource(actor._delegate, null));
+
+    if (typeof source?.text === 'string') {
+      const lines = source.text.split(/[\r\n]+/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('file://') || trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/'))
+          uris.push(trimmed);
+      }
+    }
+    if (typeof source?.url === 'string')
+      uris.push(source.url);
+
+    if (source?.app?.get_app_info) {
+      const appInfo = source.app.get_app_info();
+      const fn = appInfo?.get_filename?.();
+      if (fn)
+        uris.push(GLib.filename_to_uri(fn, null));
+    }
+
+    return [...new Set(uris.map(u => String(u).trim()).filter(Boolean))];
+  }
+
+  _fileInfoFromUri(uri) {
+    let name = 'File';
+    let path = '';
+    let size = 'ukuran tidak diketahui';
+    let iconName = 'text-x-generic-symbolic';
+    let rawSize = 0;
+
+    try {
+      let file;
+      if (uri.startsWith('file://')) {
+        file = Gio.File.new_for_uri(uri);
+        path = file.get_path() || '';
+      } else if (uri.startsWith('/')) {
+        path = uri;
+        file = Gio.File.new_for_path(uri);
+        uri = file.get_uri();
+      } else if (uri.startsWith('http://') || uri.startsWith('https://')) {
+        const cleanUri = uri.split('?')[0];
+        name = cleanUri.split('/').pop() || uri;
+        return {
+          uri,
+          name: decodeURIComponent(name) || uri,
+          path: uri,
+          size: 'web link',
+          iconName: 'web-browser-symbolic',
+          rawSize: 0,
+        };
+      } else {
+        file = Gio.File.new_for_commandline_arg(uri);
+        path = file.get_path() || '';
+        uri = file.get_uri();
+      }
+
+      name = decodeURIComponent(file.get_basename() || 'File');
+
+      try {
+        const info = file.query_info(
+          'standard::size,standard::icon,standard::display-name',
+          Gio.FileQueryInfoFlags.NONE,
+          null
+        );
+        if (info.has_attribute('standard::display-name'))
+          name = info.get_display_name();
+        if (info.has_attribute('standard::size')) {
+          rawSize = info.get_size();
+          size = this._formatFileSize(rawSize);
+        }
+        const gicon = info.get_icon();
+        if (gicon && gicon.get_names) {
+          const names = gicon.get_names();
+          if (names && names.length > 0)
+            iconName = names[0];
+        }
+      } catch (_) {}
+    } catch (_) {}
+
+    return { uri, name, path, size, iconName, rawSize };
+  }
+
+  _formatFileSize(bytes) {
+    if (bytes == null || isNaN(bytes) || bytes < 0)
+      return 'ukuran tidak diketahui';
+    if (bytes < 1024)
+      return `${bytes} B`;
+    if (bytes < 1024 * 1024)
+      return `${(bytes / 1024).toFixed(1)} KB`;
+    if (bytes < 1024 * 1024 * 1024)
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  }
+
+  _fetchDndSelectionUris(callback) {
+    try {
+      const selection = global.display?.get_selection?.();
+      if (!selection || !Meta.SelectionType) {
+        callback([]);
+        return;
+      }
+      const mimetypes = selection.get_mimetypes(Meta.SelectionType.SELECTION_DND);
+      if (!mimetypes || (!mimetypes.includes('text/uri-list') && !mimetypes.includes('text/plain'))) {
+        callback([]);
+        return;
+      }
+      const mime = mimetypes.includes('text/uri-list') ? 'text/uri-list' : 'text/plain';
+      const stream = Gio.MemoryOutputStream.new_resizable();
+      selection.transfer_async(
+        Meta.SelectionType.SELECTION_DND,
+        mime,
+        -1,
+        stream,
+        null,
+        () => {
+          try {
+            stream.close(null);
+            const bytes = stream.steal_as_bytes();
+            const text = new TextDecoder().decode(bytes.toArray());
+            const uris = text.split(/[\r\n]+/)
+              .map(s => s.trim())
+              .filter(s => s && !s.startsWith('#'));
+            callback(uris);
+            return;
+          } catch (_) {}
+          callback([]);
+        }
+      );
+    } catch (_) {
+      callback([]);
+    }
+  }
+
+  _openDropped() {
+    if (this._droppedFiles.length === 0) {
+      try {
+        const dlDir = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) || GLib.get_home_dir();
+        Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(dlDir, null), null);
+      } catch (_) {}
+      return;
+    }
+    const top = this._droppedFiles[0];
+    try {
+      if (top.uri && top.uri.startsWith('file://')) {
+        const file = Gio.File.new_for_uri(top.uri);
+        const parent = file.get_parent();
+        if (parent) {
+          Gio.AppInfo.launch_default_for_uri(parent.get_uri(), null);
+          return;
+        }
+      }
+      Gio.AppInfo.launch_default_for_uri(top.uri, null);
+    } catch (_) {
+      this._spawnOut(['xdg-open', top.path || top.uri], () => {});
+    }
+  }
+
+  _copyDroppedPath() {
+    if (this._droppedFiles.length === 0)
+      return;
+    const top = this._droppedFiles[0];
+    const toCopy = top.path || top.uri;
+    St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, toCopy);
+    if (this._dropHero)
+      this._dropHero.set_text('DISALIN!');
+  }
+
   // Source-output = stream yang MEMBACA sebuah sumber. TANPA filter state, dan
   // itu terukur bukan diasumsikan: pipewire-pulse melaporkan stream-nya sebagai
   // GVC_STREAM_STATE_INVALID dan is_running() False padahal rekaman sedang
@@ -5368,18 +5823,131 @@ export class Island {
   }
 
   _fillDrop() {
+    if (!this._dropRow)
+      return;
+
     if (this._droppedFiles.length === 0) {
-      this._dropTitle.set_text('ROSSO NOTCH DROP');
-      this._dropHero.set_text('0');
-      this._dropSub.set_text('menunggu berkas');
-      this._dropTile.remove_style_class_name('noir-island-drop-tile--active');
-    } else {
-      const top = this._droppedFiles[0];
-      this._dropTitle.set_text(top.name || 'File Tersimpan');
-      this._dropHero.set_text(String(this._droppedFiles.length));
-      this._dropSub.set_text(top.size || 'ukuran tidak diketahui');
-      this._dropTile.add_style_class_name('noir-island-drop-tile--active');
+      if (this._dropEmptyBox)
+        this._dropEmptyBox.visible = true;
+      if (this._dropItemsBox) {
+        this._dropItemsBox.visible = false;
+        this._dropItemsBox.destroy_all_children();
+      }
+      this._dropTitle?.set_text('ROSSO NOTCH DROP');
+      this._dropHero?.set_text('0 BERKAS');
+      this._dropSub?.set_text('menunggu berkas');
+      this._dropTile?.remove_style_class_name('noir-island-drop-tile--active');
+      return;
     }
+
+    if (this._dropEmptyBox)
+      this._dropEmptyBox.visible = false;
+    if (this._dropItemsBox) {
+      this._dropItemsBox.visible = true;
+      this._dropItemsBox.destroy_all_children();
+
+      const displayFiles = this._droppedFiles.slice(0, 2);
+      for (const file of displayFiles) {
+        const capsule = new St.BoxLayout({
+          style_class: 'noir-island-drop-item',
+          reactive: true,
+          x_expand: true,
+          y_align: Clutter.ActorAlign.CENTER,
+        });
+
+        try {
+          DND.makeDraggable(capsule, {manualMode: false});
+          capsule._delegate = {
+            get_uris: () => [file.uri],
+            get_uri_list: () => file.uri,
+            realFile: file.uri && file.uri.startsWith('file://') ? Gio.File.new_for_uri(file.uri) : null,
+          };
+        } catch (_) {}
+
+        const icon = new St.Icon({
+          style_class: 'noir-island-drop-item-icon',
+          icon_name: file.iconName || 'text-x-generic-symbolic',
+          icon_size: 20,
+          y_align: Clutter.ActorAlign.CENTER,
+        });
+
+        const meta = new St.BoxLayout({
+          style_class: 'noir-island-drop-item-meta',
+          vertical: true,
+          x_expand: true,
+          y_align: Clutter.ActorAlign.CENTER,
+        });
+        const nameLabel = new St.Label({
+          style_class: 'noir-island-drop-item-name',
+          text: this._oneLine(file.name || 'Berkas', 24),
+          y_align: Clutter.ActorAlign.CENTER,
+        });
+        const sizeLabel = new St.Label({
+          style_class: 'noir-island-drop-item-size',
+          text: file.size || 'ukuran tidak diketahui',
+          y_align: Clutter.ActorAlign.CENTER,
+        });
+        meta.add_child(nameLabel);
+        meta.add_child(sizeLabel);
+
+        const actions = new St.BoxLayout({
+          style_class: 'noir-island-drop-actions',
+          x_align: Clutter.ActorAlign.END,
+          y_align: Clutter.ActorAlign.CENTER,
+        });
+
+        const btnOpen = new St.Button({
+          style_class: 'noir-island-drop-btn',
+          can_focus: true,
+        });
+        btnOpen.set_child(new St.Label({text: 'BUKA'}));
+        btnOpen.connect('clicked', () => {
+          try {
+            Gio.AppInfo.launch_default_for_uri(file.uri, null);
+          } catch (_) {
+            this._spawnOut(['xdg-open', file.path || file.uri], () => {});
+          }
+        });
+
+        const btnCopy = new St.Button({
+          style_class: 'noir-island-drop-btn',
+          can_focus: true,
+        });
+        btnCopy.set_child(new St.Label({text: 'SALIN'}));
+        btnCopy.connect('clicked', () => {
+          St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, file.path || file.uri);
+          if (this._dropHero)
+            this._dropHero.set_text('DISALIN!');
+        });
+
+        const btnDel = new St.Button({
+          style_class: 'noir-island-drop-btn',
+          can_focus: true,
+        });
+        btnDel.set_child(new St.Label({text: '✕'}));
+        btnDel.connect('clicked', () => {
+          this._droppedFiles = this._droppedFiles.filter(f => f.uri !== file.uri);
+          this._fillDrop();
+        });
+
+        actions.add_child(btnOpen);
+        actions.add_child(btnCopy);
+        actions.add_child(btnDel);
+
+        capsule.add_child(icon);
+        capsule.add_child(meta);
+        capsule.add_child(actions);
+
+        this._dropItemsBox.add_child(capsule);
+      }
+    }
+
+    const count = this._droppedFiles.length;
+    this._dropHero?.set_text(`${count} BERKAS`);
+    const top = this._droppedFiles[0];
+    this._dropTitle?.set_text(top.name || 'File Tersimpan');
+    this._dropSub?.set_text(top.size || 'ukuran tidak diketahui');
+    this._dropTile?.add_style_class_name('noir-island-drop-tile--active');
   }
 
   _syncClip() {
@@ -6571,7 +7139,7 @@ export class Island {
     // (kolom teks card media) tidak pernah sempat dipanggil. Rig menangkapnya
     // sebagai card yang menyusut sendiri 6 dtk sesudah dibuka tanpa pointer
     // bergerak sama sekali.
-    if (this._wakeUntil && monoMs() >= this._wakeUntil && !this._hoverOn) {
+    if (this._wakeUntil && monoMs() >= this._wakeUntil && !this._hoverOn && !this._hudActive) {
       this._wakeUntil = 0;
       this._peekUntil = 0;
       this._cardOpen = false;
@@ -6626,7 +7194,7 @@ export class Island {
     // Jam mundur mulai jalan saat memang tidak ada isi. Celah 1 dtk antara trek
     // terakhir dan trek berikutnya tidak boleh membuat island kedip masuk-keluar.
     const bicara = this._hasContent(this._pick());
-    if (bicara || this._stowed) {
+    if (bicara || this._stowed || this._hudActive) {
       this._stowAt = 0;
     } else if (this._stowAt) {
       if (monoMs() >= this._stowAt)

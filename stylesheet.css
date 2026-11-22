@@ -1107,9 +1107,67 @@
               0 0 12px rgba(255, 255, 255, 0.12);
 }
 
+.noir-island-drop-empty {
+  spacing: 12px;
+}
+
+.noir-island-drop-empty-title {
+  font-family: Titillium Web;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #f2f2f2;
+}
+
+.noir-island-drop-empty-sub {
+  font-family: Titillium Web;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.50);
+}
+
 .noir-island-drop-item {
   border-radius: 10px;
   background-color: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   padding: 4px 8px;
-  spacing: 6px;
+  spacing: 8px;
+  margin-bottom: 4px;
 }
+
+.noir-island-drop-item-icon {
+  color: #da291c;
+}
+
+.noir-island-drop-item-meta {
+  spacing: 1px;
+}
+
+.noir-island-drop-item-name {
+  font-family: Titillium Web;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.noir-island-drop-item-size {
+  font-family: JetBrains Mono;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.noir-island-drop-actions {
+  spacing: 4px;
+}
+
+.noir-island-drop-ctl {
+  padding-top: 6px;
+  spacing: 8px;
+}
+
+.noir-island-drop-status {
+  font-family: JetBrains Mono;
+  font-size: 10px;
+  font-weight: 700;
+  color: #da291c;
+}
+
