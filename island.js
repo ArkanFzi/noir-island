@@ -1289,6 +1289,7 @@ export class Island {
     const btns = new St.BoxLayout({
       style_class: 'noir-island-actions',
       y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.END,
     });
     btns.add_child(this._badge);
     btns.add_child(this._btnClose);
@@ -3979,43 +3980,49 @@ export class Island {
       }
       this._isMorphing = true;
       const isExpanding = diffH > 0 || (diffH === 0 && diffW > 0);
-      const animMode = isExpanding
-        ? Clutter.AnimationMode.EASE_OUT_BACK
-        : Clutter.AnimationMode.EASE_OUT_CUBIC;
+      const t0 = monoMs();
+      const dur = ANIM_MS;
 
-      this._island.set_pivot_point(0.5, 0.0);
-      if (isExpanding) {
-        this._island.scale_x = 0.96;
-        this._island.scale_y = 1.04;
-      } else {
-        this._island.scale_x = 1.03;
-        this._island.scale_y = 0.97;
-      }
-
-      this._island.ease({
-        width: w,
-        height: h,
-        x,
-        y,
-        scale_x: 1.0,
-        scale_y: 1.0,
-        duration: ANIM_MS,
-        mode: animMode,
-        onComplete: () => {
+      this._bloomTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RAMP_MS, () => {
+        if (!this._island || this._dead || this._stowed) {
+          this._bloomTimerId = 0;
           this._isMorphing = false;
-          if (this._island) {
-            this._island.set_size(w, h);
-            this._island.set_position(x, y);
-            this._island.scale_x = 1.0;
-            this._island.scale_y = 1.0;
-            this._syncHorizonRail(w, x);
-            this._progress.set_size(this._progW, PROGRESS_H);
-          }
-        },
+          return GLib.SOURCE_REMOVE;
+        }
+        const p = Math.min(1, Math.max(0, (monoMs() - t0) / dur));
+        let factor;
+        if (isExpanding) {
+          const c1 = 1.35;
+          const c3 = c1 + 1;
+          const p1 = p - 1;
+          factor = p >= 1 ? 1 : 1 + c3 * p1 * p1 * p1 + c1 * p1 * p1;
+        } else {
+          factor = 1 - Math.pow(1 - p, 3);
+        }
+        const curW = Math.round(startW + diffW * factor);
+        const curH = Math.round(startH + diffH * factor);
+        const [curX, curY] = this._anchor(curW);
+        this._island.set_size(curW, curH);
+        this._island.set_position(curX, curY);
+        this._syncHorizonRail(curW, curX);
+        const pw = Math.max(0, curW - 2 * PROG_INSET);
+        this._progress.set_size(pw, PROGRESS_H);
+        if (p >= 1) {
+          this._bloomTimerId = 0;
+          this._isMorphing = false;
+          this._island.set_size(w, h);
+          this._island.set_position(x, y);
+          this._syncHorizonRail(w, x);
+          this._progress.set_size(this._progW, PROGRESS_H);
+          return GLib.SOURCE_REMOVE;
+        }
+        return GLib.SOURCE_CONTINUE;
       });
-      this._syncHorizonRail(w, x);
-      this._progress.set_size(this._progW, PROGRESS_H);
     } else {
+      if (this._bloomTimerId) {
+        GLib.source_remove(this._bloomTimerId);
+        this._bloomTimerId = 0;
+      }
       this._isMorphing = false;
       this._island.set_size(w, h);
       this._island.set_position(x, y);
@@ -5254,13 +5261,12 @@ export class Island {
   // dihitung isi, sehingga jam mundur stow tidak pernah mulai dan island duduk
   // sebagai pill sampai treknya berhenti.
   _decideState(player) {
+    if (!this._showing && this._pending.length > 0 && !this._dndOff())
+      this._surface();
     if (this._showing && !this._dndOff()) {
       const critical = this._showing.n.urgency >= Urgency.CRITICAL;
       return !this._fullscreen || critical ? 'notif' : 'idle';
     }
-    // Jeda tetap dihitung isi. Island adalah remote: remote yang hilang begitu
-    // musik berhenti tidak bisa dipakai menekan Play lagi — dan di Wayland tidak
-    // ada OSD lain yang menggantikannya.
     const ada = player && (player.status === 'Playing' ||
       (this._opt.showPaused && player.status === 'Paused'));
     return ada && !this._fullscreen ? 'media' : 'idle';
@@ -5518,8 +5524,8 @@ export class Island {
     const targetH = this._heightFor(level, content);
     const bentuk = `${level}|${content}`;
     const needsMorph = bentuk !== this._shape || this._stowed ||
-      (!this._isMorphing && (this._island.width !== targetW || this._island.height !== targetH)) ||
-      (this._isMorphing && (this._targetW !== targetW || this._targetH !== targetH));
+      (!this._bloomTimerId && (this._island.width !== targetW || this._island.height !== targetH)) ||
+      (this._bloomTimerId && (this._targetW !== targetW || this._targetH !== targetH));
     if (needsMorph)
       this._animateTo(level, content);
     if (wipe)
@@ -7253,8 +7259,10 @@ export class Island {
     rec.ids.forEach(id => src.disconnect(id));
     this._watched.delete(src);
     this._pending = this._pending.filter(x => x.src !== src);
-    if (this._showing?.src === src)
+    if (this._showing?.src === src) {
       this._showing = null;
+      this._surface();
+    }
     this._render();
   }
 
@@ -7267,8 +7275,10 @@ export class Island {
         // yang perlu dilepas hanyalah entri Map-nya.
         this._hooked.delete(n);
         this._pending = this._pending.filter(x => x.n !== n);
-        if (this._showing?.n === n)
+        if (this._showing?.n === n) {
           this._showing = null;
+          this._surface();
+        }
         this._render();
       }),
       // Tombol bisa lahir setelah notifikasinya muncul (shell menambahkan
