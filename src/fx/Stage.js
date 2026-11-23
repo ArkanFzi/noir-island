@@ -300,6 +300,39 @@ export class Stage {
     this._params.set('uTilt', n);
   }
 
+  setUniformVec3(name, rgb) {
+    if (!this._ready || this._destroyed || !Array.isArray(rgb))
+      return;
+    const loc = this._uniforms.get(name);
+    if (loc === undefined || loc === null || loc < 0)
+      return;
+    try {
+      this._effect.set_uniform_float(loc, 3, rgb);
+    } catch (_) {}
+  }
+
+  setParams(obj) {
+    if (!obj || typeof obj !== 'object')
+      return;
+    for (const [k, v] of Object.entries(obj)) {
+      if (Array.isArray(v)) {
+        if (v.length === 3)
+          this.setUniformVec3(k, v);
+        else
+          this._setUniform(k, v);
+      } else {
+        this.setUniform(k, v);
+      }
+    }
+  }
+
+  static createMicro3D({preset, width = 48, height = 48, fps = 30, onFrame = null}) {
+    const s = new Stage({id: preset.id, width, height, preset, fps});
+    if (onFrame)
+      s.onFrame = onFrame;
+    return s;
+  }
+
   setVisible(on) {
     if (this._destroyed || !this._ready || on === this._visible)
       return;
