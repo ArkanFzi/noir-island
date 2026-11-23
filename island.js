@@ -3467,46 +3467,89 @@ export class Island {
       const R = 14;
       const w = Math.max(10, Math.round(this._contourW || this._island?.width || PILL_W));
       const h = Math.max(R, Math.round(this._contourH || this._island?.height || PEEK_H));
-      const r = Math.min(28, Math.max(4, h - R - 0.5));
+      const Rc = h > 48 ? 28 : (this._hudOpen ? 14 : 26);
+      const H = (h - 0.5) - 0.5;
       const yWingEnd = R;
-      const yCornerStart = Math.max(0, h - 0.5 - r);
+      const yCornerStart = (h - 0.5) - Rc;
 
-      // 1. Fill Left Wing black
-      cr.moveTo(0, 0);
-      cr.lineTo(R, 0);
-      cr.lineTo(R, R);
-      cr.arcNegative(0, R, R, 0, -Math.PI / 2);
-      cr.closePath();
-      cr.setSourceRGBA(0, 0, 0, 1.0);
-      cr.fill();
+      if (yCornerStart >= yWingEnd) {
+        // Mode terpisah (expanded card: h >= 48)
+        // 1. Fill Left Wing black
+        cr.moveTo(0, 0);
+        cr.lineTo(R, 0);
+        cr.lineTo(R, R);
+        cr.arcNegative(0, R, R, 0, -Math.PI / 2);
+        cr.closePath();
+        cr.setSourceRGBA(0, 0, 0, 1.0);
+        cr.fill();
 
-      // 2. Fill Right Wing black
-      cr.moveTo(R + w, 0);
-      cr.lineTo(2 * R + w, 0);
-      cr.arcNegative(2 * R + w, R, R, -Math.PI / 2, -Math.PI);
-      cr.lineTo(R + w, R);
-      cr.closePath();
-      cr.setSourceRGBA(0, 0, 0, 1.0);
-      cr.fill();
+        // 2. Fill Right Wing black
+        cr.moveTo(R + w, 0);
+        cr.lineTo(2 * R + w, 0);
+        cr.arcNegative(2 * R + w, R, R, -Math.PI / 2, -Math.PI);
+        cr.lineTo(R + w, R);
+        cr.closePath();
+        cr.setSourceRGBA(0, 0, 0, 1.0);
+        cr.fill();
 
-      // 3. Continuous Ferrari Red contour:
-      // Rel panel kiri -> sayap kiri -> sisi kiri -> dasar island -> sisi kanan -> sayap kanan -> rel kanan
-      cr.arc(0, R, R - 0.5, -Math.PI / 2, 0);
-      if (yCornerStart > yWingEnd) {
+        // 3. Continuous Ferrari Red contour:
+        cr.arc(0, R, R - 0.5, -Math.PI / 2, 0);
         cr.lineTo(R - 0.5, yCornerStart);
-      }
-      if (r > 0) {
-        cr.arcNegative(R + r - 0.5, yCornerStart, r, Math.PI, Math.PI / 2);
-      }
-      cr.lineTo(R + w - r - 0.5, h - 0.5);
-      if (r > 0) {
-        cr.arcNegative(R + w - r - 0.5, yCornerStart, r, Math.PI / 2, 0);
-      }
-      if (yCornerStart > yWingEnd) {
+        cr.arcNegative(R - 0.5 + Rc, yCornerStart, Rc, Math.PI, Math.PI / 2);
+        cr.lineTo(R + w - 0.5 - Rc, h - 0.5);
+        cr.arcNegative(R + w - 0.5 - Rc, yCornerStart, Rc, Math.PI / 2, 0);
         cr.lineTo(R + w - 0.5, yWingEnd);
+        cr.arc(2 * R + w - 1.0, R, R - 0.5, -Math.PI, -Math.PI / 2);
+        cr.lineTo(2 * R + w, 0.5);
+      } else {
+        // Mode S-Curve kontinu (pill mode: h < 48)
+        const DeltaX = (R - 0.5) + Rc;
+        const S = (DeltaX * DeltaX + H * H) / (2 * H);
+        const Rw = S - Rc;
+        const Yw = Rw + 0.5;
+        const Yc = (h - 0.5) - Rc;
+
+        const Xcl = DeltaX;
+        const Xcr = (R - 0.5) + w + (R - 0.5) - DeltaX;
+        const Xwr = (R - 0.5) + w + (R - 0.5);
+
+        const alphaL = Math.atan2(Yw - Yc, -DeltaX);
+        const betaL = alphaL > 0 ? alphaL - Math.PI : alphaL + Math.PI;
+        const alphaR = Math.atan2(Yw - Yc, DeltaX);
+        const betaR = alphaR - Math.PI;
+
+        const XiL = Xcl + Rc * Math.cos(alphaL);
+        const YiL = Yc + Rc * Math.sin(alphaL);
+        const XiR = Xcr + Rc * Math.cos(alphaR);
+        const YiR = Yc + Rc * Math.sin(alphaR);
+
+        // 1. Fill Left Wing black
+        cr.moveTo(0, 0);
+        cr.lineTo(R, 0);
+        cr.lineTo(XiL, YiL);
+        cr.arcNegative(0, Yw, Rw, betaL, -Math.PI / 2);
+        cr.closePath();
+        cr.setSourceRGBA(0, 0, 0, 1.0);
+        cr.fill();
+
+        // 2. Fill Right Wing black
+        cr.moveTo(R + w, 0);
+        cr.lineTo(2 * R + w, 0);
+        cr.arcNegative(Xwr, Yw, Rw, -Math.PI / 2, betaR);
+        cr.lineTo(XiR, YiR);
+        cr.lineTo(R + w, 0);
+        cr.closePath();
+        cr.setSourceRGBA(0, 0, 0, 1.0);
+        cr.fill();
+
+        // 3. Continuous Ferrari Red contour:
+        cr.arc(0, Yw, Rw, -Math.PI / 2, betaL);
+        cr.arcNegative(Xcl, Yc, Rc, alphaL, Math.PI / 2);
+        cr.lineTo(Xcr, h - 0.5);
+        cr.arcNegative(Xcr, Yc, Rc, Math.PI / 2, alphaR);
+        cr.arc(Xwr, Yw, Rw, betaR, -Math.PI / 2);
+        cr.lineTo(2 * R + w, 0.5);
       }
-      cr.arc(2 * R + w - 1.0, R, R - 0.5, -Math.PI, -Math.PI / 2);
-      cr.lineTo(2 * R + w, 0.5);
 
       cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
       cr.setLineWidth(1.2);
