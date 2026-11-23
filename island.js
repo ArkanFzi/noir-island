@@ -1413,9 +1413,9 @@ export class Island {
     const wHead = this._titleRow();
     this._wCity = wHead.title;
     this._wTemp = wHead.hero;
-    const wCondStat = this._stat('CUACA');
+    const wCondStat = this._stat('Cuaca');
     this._wCond = wCondStat.value;
-    const wRangeStat = this._stat('RENTANG');
+    const wRangeStat = this._stat('Rentang');
     this._wRange = wRangeStat.value;
     // Baris rentang ikut disembunyikan, bukan hanya angkanya: satu label
     // "RENTANG" tanpa angka terlihat seperti kartu yang belum selesai.
@@ -1845,7 +1845,7 @@ export class Island {
     this._timerModeLabel = timerHead.title;
     this._timerTimeLabel = timerHead.hero;
     this._timerTimeLabel.add_style_class_name('noir-island-hero-time noir-island-tabular');
-    const timerStat = this._stat('STATUS');
+    const timerStat = this._stat('Status');
     this._timerStateText = timerStat.value;
     timerCol1.add_child(timerHead.row);
     timerCol1.add_child(timerStat.row);
@@ -2181,7 +2181,7 @@ export class Island {
     // Kotak warna disisipkan di depan judul, bukan di kolom sendiri: swatch
     // hanya alat baca judul, dan lebarnya tidak boleh menggeser angka.
     clipHead.row.insert_child_at_index(this._clipSwatch, 0);
-    const clipStat = this._stat('ISI');
+    const clipStat = this._stat('Isi');
     this._clipSub = clipStat.value;
     clipCol1.add_child(clipHead.row);
     clipCol1.add_child(clipStat.row);
@@ -2257,7 +2257,7 @@ export class Island {
 
     const cmdCol1 = this._statCol();
     this._cmdTitle = this._label('noir-island-title');
-    const cmdStat = this._stat('KELUARAN', 'noir-island-cmd-output');
+    const cmdStat = this._stat('Keluaran', 'noir-island-cmd-output');
     this._cmdSub = cmdStat.value;
     cmdCol1.add_child(this._cmdTitle);
     cmdCol1.add_child(cmdStat.row);
@@ -2333,7 +2333,7 @@ export class Island {
     const radioHead = this._titleRow();
     this._radioTitle = radioHead.title;
     this._radioHero = radioHead.hero;
-    const radioStat = this._stat('TRANSMISI',
+    const radioStat = this._stat('Transmisi',
       'noir-island-stat-value noir-island-radio-live');
     this._radioSub = radioStat.value;
     radioCol1.add_child(radioHead.row);
@@ -2482,7 +2482,7 @@ export class Island {
     const radarHead = this._titleRow();
     this._radarTitle = radarHead.title;
     this._radarHero = radarHead.hero;
-    const radarStat = this._stat('FOKUS');
+    const radarStat = this._stat('Fokus');
     this._radarSub = radarStat.value;
     radarCol1.add_child(radarHead.row);
     radarCol1.add_child(radarStat.row);
@@ -2539,7 +2539,7 @@ export class Island {
     const igniteHead = this._titleRow();
     this._igniteTitle = igniteHead.title;
     this._igniteHero = igniteHead.hero;
-    const igniteStat = this._stat('SISTEM');
+    const igniteStat = this._stat('Sistem');
     this._igniteSub = igniteStat.value;
     igniteCol1.add_child(igniteHead.row);
     igniteCol1.add_child(igniteStat.row);
