@@ -3565,9 +3565,9 @@ export class Island {
         cr.lineTo(2 * R + w, 0.5);
       }
 
-      // Razor-thin translucent inner glass rim (Apple HIG Contract)
-      cr.setSourceRGBA(1.0, 1.0, 1.0, 0.08);
-      cr.setLineWidth(1.0);
+      // Signature Ferrari Rosso outer contour
+      cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
+      cr.setLineWidth(1.2);
       cr.stroke();
 
       cr.$dispose();
@@ -3598,10 +3598,41 @@ export class Island {
 
   _syncHorizonRail(w, x, h) {
     this._syncNotchWings(w, x, h);
-    if (this._railLeft)
+    const mon = this._monitor();
+    if (!mon || !this._railLeft || !this._railRight)
+      return;
+    const panelH = Math.round(Main.panel.height || 0);
+    const y = Math.round(mon.y + panelH);
+    const railH = 1;
+
+    if (this._fullscreen) {
       this._railLeft.visible = false;
-    if (this._railRight)
       this._railRight.visible = false;
+      return;
+    }
+
+    if (this._stowed || !this._island?.visible || w <= 0) {
+      // Island sedang stowed / terlipat / tidak visible: garis merah utuh 100% selebar monitor
+      this._railLeft.set_position(mon.x, y);
+      this._railLeft.set_size(mon.width, railH);
+      this._railLeft.visible = true;
+      this._railRight.visible = false;
+      return;
+    }
+
+    const R = 14;
+    // Island aktif: pisahkan sayap kiri dan kanan mengikuti posisi sayap notch
+    const leftW = Math.max(0, (x - R) - mon.x);
+    const rightX = Math.round(x + w + R);
+    const rightW = Math.max(0, (mon.x + mon.width) - rightX);
+
+    this._railLeft.set_position(mon.x, y);
+    this._railLeft.set_size(leftW, railH);
+    this._railLeft.visible = leftW > 0;
+
+    this._railRight.set_position(rightX, y);
+    this._railRight.set_size(rightW, railH);
+    this._railRight.visible = rightW > 0;
   }
 
   // Lebar card bergantung pada monitor, tingginya pada posisi panel. Keduanya
