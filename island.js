@@ -27,6 +27,7 @@ import { SIZES, COLORS } from './src/core/Tokens.js';
 import { HermesBridge } from './src/agents/HermesBridge.js';
 import { ScheduleMonitor } from './src/agents/ScheduleMonitor.js';
 import { PitWallManager } from './src/telemetry/PitWallManager.js';
+import { DropletManager } from './src/droplets/DropletManager.js';
 
 const DBUS_IFACE = 'org.freedesktop.DBus';
 const DBUS_PATH = '/org/freedesktop/DBus';
@@ -588,6 +589,7 @@ export class Island {
     this._scheduleMonitor.start();
     this._pitWallManager = new PitWallManager(() => this._render());
     this._pitWallManager.start();
+    this._dropletManager = new DropletManager(() => this._fillDrop());
     this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
     log(`noir-island: fullscreen ${this._fullscreen ? 'on' : 'off'}`);
     this._tickId = GLib.timeout_add(GLib.PRIORITY_LOW, TICK_MS, () => {
@@ -780,6 +782,10 @@ export class Island {
     if (this._pitWallManager) {
       this._pitWallManager.destroy();
       this._pitWallManager = null;
+    }
+    if (this._dropletManager) {
+      this._dropletManager.destroy();
+      this._dropletManager = null;
     }
     // Efek 3D dibongkar SEBELUM island. Island adalah induk dari widget ban,
     // strip, dan Cavallino, jadi kalau island di-destroy lebih dulu, stage 3D
@@ -2002,14 +2008,87 @@ export class Island {
       this._fillDrop();
     });
 
+    const runDroplet = (action) => {
+      if (!this._droppedFiles || this._droppedFiles.length === 0) {
+        if (this._dropletStatusLabel)
+          this._dropletStatusLabel.set_text('Tarik berkas dahulu');
+        return;
+      }
+      const file = this._droppedFiles[0];
+      let p = file.path;
+      if (!p && file.uri && file.uri.startsWith('file://')) {
+        try {
+          const [filename] = GLib.filename_from_uri(file.uri);
+          p = filename;
+        } catch (_) {}
+      }
+      if (this._dropletManager && p) {
+        this._dropletManager.run(action, p, () => {
+          this._fillDrop();
+        });
+      }
+    };
+
+    const dropDual = new St.BoxLayout({
+      style_class: 'noir-island-drop-dual',
+      x_expand: true,
+      y_expand: true,
+    });
+    dropDual.add_child(this._dropShelf);
+
+    const dropletPads = new St.BoxLayout({
+      style_class: 'noir-island-droplet-pads',
+      vertical: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
+    const createDropletPad = (iconName, labelText, action) => {
+      const btn = new St.Button({
+        style_class: 'noir-island-droplet-pad',
+        can_focus: true,
+        track_hover: true,
+      });
+      const row = new St.BoxLayout({
+        style_class: 'noir-island-droplet-pad-row',
+        y_align: Clutter.ActorAlign.CENTER,
+      });
+      const icon = new St.Icon({
+        icon_name: iconName,
+        icon_size: 14,
+        style_class: 'noir-island-droplet-icon',
+      });
+      const label = new St.Label({
+        style_class: 'noir-island-droplet-label',
+        text: labelText,
+      });
+      row.add_child(icon);
+      row.add_child(label);
+      btn.set_child(row);
+      btn.connect('clicked', () => runDroplet(action));
+      return btn;
+    };
+
+    dropletPads.add_child(createDropletPad('image-x-generic-symbolic', 'WebP Opt', 'webp'));
+    dropletPads.add_child(createDropletPad('drive-harddisk-symbolic', 'VectorDB', 'chroma'));
+    dropletPads.add_child(createDropletPad('accessories-text-editor-symbolic', 'Summary', 'summary'));
+
+    dropDual.add_child(dropletPads);
+
+    this._dropletStatusLabel = new St.Label({
+      style_class: 'noir-island-droplet-status noir-island-tabular',
+      text: 'Siap',
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
     dropBtns.add_child(this._dropOpenBtn);
     dropBtns.add_child(this._dropCopyBtn);
     dropBtns.add_child(this._dropClearBtn);
 
     dropCtlRow.add_child(this._dropHero);
+    dropCtlRow.add_child(this._dropletStatusLabel);
     dropCtlRow.add_child(dropBtns);
 
-    this._dropRow.add_child(this._dropShelf);
+    this._dropRow.add_child(dropDual);
     this._dropRow.add_child(dropCtlRow);
 
     this._cardBox.add_child(this._dropRow);
@@ -6568,6 +6647,10 @@ export class Island {
   _fillDrop() {
     if (!this._dropRow)
       return;
+
+    if (this._dropletStatusLabel) {
+      this._dropletStatusLabel.set_text(this._dropletManager?.getStatusText() || 'Siap');
+    }
 
     if (this._droppedFiles.length === 0) {
       if (this._dropEmptyBox)

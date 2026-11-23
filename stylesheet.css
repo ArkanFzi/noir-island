@@ -1756,5 +1756,50 @@
   color: #ff3b30;
 }
 
+/* Dual-Zone Shelf & Agentic Droplets */
+.noir-island-drop-dual {
+  spacing: 12px;
+}
+
+.noir-island-droplet-pads {
+  spacing: 6px;
+  min-width: 110px;
+}
+
+.noir-island-droplet-pad {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.08);
+  transition-duration: 180ms;
+}
+
+.noir-island-droplet-pad:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.noir-island-droplet-pad-row {
+  spacing: 6px;
+}
+
+.noir-island-droplet-icon {
+  color: #ffffff;
+}
+
+.noir-island-droplet-label {
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.noir-island-droplet-status {
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  color: #8e8e93;
+  margin-right: 8px;
+}
+
+
 
 

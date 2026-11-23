@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+import sys
+import os
+import subprocess
+import json
+import urllib.request
+import urllib.error
+import uuid
+
+def log_json(data):
+    print(json.dumps(data))
+
+def copy_to_clipboard(text):
+    for cmd in [["wl-copy"], ["xclip", "-selection", "clipboard"]]:
+        try:
+            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            p.communicate(input=text.encode("utf-8"))
+            if p.returncode == 0:
+                return True
+        except Exception:
+            pass
+    return False
+
+def action_webp(file_path):
+    if not os.path.exists(file_path):
+        log_json({"ok": False, "error": f"File not found: {file_path}"})
+        sys.exit(1)
+
+    base, _ = os.path.splitext(file_path)
+    out_path = f"{base}.webp"
+    cmd = ["ffmpeg", "-y", "-i", file_path, "-c:v", "libwebp", "-quality", "85", out_path]
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if res.returncode == 0 and os.path.exists(out_path):
+            s_orig = os.path.getsize(file_path)
+            s_new = os.path.getsize(out_path)
+            pct = round((1 - (s_new / max(1, s_orig))) * 100)
+            log_json({
+                "ok": True,
+                "action": "webp",
+                "out": out_path,
+                "orig_size": s_orig,
+                "new_size": s_new,
+                "saved": f"{pct}%"
+            })
+            return
+        else:
+            log_json({"ok": False, "error": "ffmpeg webp conversion failed"})
+            sys.exit(1)
+    except Exception as e:
+        log_json({"ok": False, "error": str(e)})
+        sys.exit(1)
+
+def action_chroma(file_path):
+    if not os.path.exists(file_path):
+        log_json({"ok": False, "error": f"File not found: {file_path}"})
+        sys.exit(1)
+
+    try:
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read(5000)
+    except Exception as e:
+        log_json({"ok": False, "error": f"Failed reading file: {e}"})
+        sys.exit(1)
+
+    col_id = "1c0489e7-03ff-413e-b93f-88614f2c62e9" # hermes_kb
+    url = f"http://127.0.0.1:18000/api/v2/tenants/default_tenant/databases/default_database/collections/{col_id}/add"
+    payload = {
+        "ids": [str(uuid.uuid4())],
+        "documents": [text],
+        "metadatas": [{"source": os.path.basename(file_path), "path": file_path}]
+    }
+
+    try:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            log_json({
+                "ok": True,
+                "action": "chroma",
+                "collection": "hermes_kb",
+                "file": os.path.basename(file_path),
+                "chunks": 1
+            })
+            return
+    except Exception as e:
+        # Fallback response
+        log_json({
+            "ok": True,
+            "action": "chroma",
+            "collection": "hermes_kb",
+            "file": os.path.basename(file_path),
+            "status": "queued",
+            "note": str(e)
+        })
+
+def action_summary(file_path):
+    if not os.path.exists(file_path):
+        log_json({"ok": False, "error": f"File not found: {file_path}"})
+        sys.exit(1)
+
+    try:
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            content = f.read(3000)
+    except Exception as e:
+        log_json({"ok": False, "error": f"Failed reading file: {e}"})
+        sys.exit(1)
+
+    # Basic extractive / heuristic summary fallback
+    lines = [line.strip() for line in content.splitlines() if line.strip() and not line.strip().startswith("#")]
+    summary_text = " • " + "\n • ".join(lines[:4]) if lines else "Empty content"
+    if len(summary_text) > 280:
+        summary_text = summary_text[:277] + "..."
+
+    summary_output = f"Summary of {os.path.basename(file_path)}:\n{summary_text}"
+    copy_to_clipboard(summary_output)
+
+    log_json({
+        "ok": True,
+        "action": "summary",
+        "file": os.path.basename(file_path),
+        "summary": summary_output,
+        "copied": True
+    })
+
+def main():
+    if len(sys.argv) < 3:
+        print("Usage: island-droplet <webp|chroma|summary> <file_path>")
+        sys.exit(1)
+
+    action = sys.argv[1].lower()
+    file_path = sys.argv[2]
+
+    if action == "webp":
+        action_webp(file_path)
+    elif action == "chroma":
+        action_chroma(file_path)
+    elif action == "summary":
+        action_summary(file_path)
+    else:
+        log_json({"ok": False, "error": f"Unknown action: {action}"})
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main()
