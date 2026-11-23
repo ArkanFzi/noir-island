@@ -343,6 +343,9 @@ export class Island {
     this._dwellId = 0;
     this._geo = '';
     this._mon = null;
+    this._targetW = PILL_W;
+    this._targetH = PILL_H;
+    this._isMorphing = false;
     this._axis = null;
     this._ambientId = '-';
     this._ambientNilai = '';
@@ -3741,6 +3744,11 @@ export class Island {
       return HUD_H;
     if (level !== 'card')
       return PILL_H;
+    if (content === 'notif' && this._notifRow) {
+      const [, naturalH] = this._notifRow.get_preferred_height(this._capFor(level, content));
+      if (naturalH > 0)
+        return Math.max(NOTIF_H, Math.round(naturalH + 12));
+    }
     const targetRow = this._rowFor(content);
     if (targetRow && targetRow.has_style_class_name && targetRow.has_style_class_name('noir-island-bento')) {
       const [, naturalH] = targetRow.get_preferred_height(this._capFor(level, content));
@@ -3829,6 +3837,7 @@ export class Island {
     this._finishWipe();
     this._stowed = true;
     this._stowAt = 0;
+    this._isMorphing = false;
     this._cardOpen = false;
     this._cardMode = null;
     // Habis tidur, render berikutnya wajib menggambar lagi walau isinya sama
@@ -3866,6 +3875,7 @@ export class Island {
       return;
     this._stowed = false;
     this._stowAt = 0;
+    this._isMorphing = false;
     const island = this._island;
     // Sisa transisi _stow() masih menggenggam opacity dan tinggi actor. Kalau
     // tidak dilepas, island naik dengan opacity 0: tetap teralokasi dan tetap
@@ -3945,6 +3955,8 @@ export class Island {
       return;
     const w = this._capFor(level, content);
     const h = this._heightFor(level, content);
+    this._targetW = w;
+    this._targetH = h;
     const [x, y] = this._anchor(w);
     // Geometri ikut dicetak di log morph: tanpa ini island yang teralokasi di
     // luar layar / opacity 0 tidak bisa dibedakan dari island yang tidak jalan.
@@ -3965,6 +3977,7 @@ export class Island {
         GLib.source_remove(this._bloomTimerId);
         this._bloomTimerId = 0;
       }
+      this._isMorphing = true;
       const isExpanding = diffH > 0 || (diffH === 0 && diffW > 0);
       const animMode = isExpanding
         ? Clutter.AnimationMode.EASE_OUT_BACK
@@ -3989,6 +4002,7 @@ export class Island {
         duration: ANIM_MS,
         mode: animMode,
         onComplete: () => {
+          this._isMorphing = false;
           if (this._island) {
             this._island.set_size(w, h);
             this._island.set_position(x, y);
@@ -4002,6 +4016,7 @@ export class Island {
       this._syncHorizonRail(w, x);
       this._progress.set_size(this._progW, PROGRESS_H);
     } else {
+      this._isMorphing = false;
       this._island.set_size(w, h);
       this._island.set_position(x, y);
       this._island.scale_x = 1.0;
@@ -5502,7 +5517,10 @@ export class Island {
     const targetW = this._capFor(level, content);
     const targetH = this._heightFor(level, content);
     const bentuk = `${level}|${content}`;
-    if (bentuk !== this._shape || this._stowed || (!this._bloomTimerId && (this._island.width !== targetW || this._island.height !== targetH)))
+    const needsMorph = bentuk !== this._shape || this._stowed ||
+      (!this._isMorphing && (this._island.width !== targetW || this._island.height !== targetH)) ||
+      (this._isMorphing && (this._targetW !== targetW || this._targetH !== targetH));
+    if (needsMorph)
       this._animateTo(level, content);
     if (wipe)
       this._startWipe(content, this._rowFor(content), outgoing, this._navDir || 1);
@@ -5686,7 +5704,9 @@ export class Island {
       this._nKicker.remove_style_class_name('noir-island-kicker--hot');
     }
     this._nTitle.set_text(n.title || '');
-    this._nBody.set_text(this._oneLine(n.body || '', BODY_MAX));
+    const bodyText = this._oneLine(n.body || '', BODY_MAX);
+    this._nBody.set_text(bodyText);
+    this._nBody.visible = !!bodyText;
     this._badge.visible = badge > 0;
     this._badge.set_text(badge > 0 ? `+${badge}` : '');
     this._iconBin.set_child(this._notifIcon(src));

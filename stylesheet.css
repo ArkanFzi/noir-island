@@ -63,8 +63,8 @@
 }
 
 .noir-island-notif-row {
-  padding: 0 16px;
-  y-align: center;
+  padding: 10px 18px 10px 14px;
+  spacing: 12px;
 }
 
 /* Pill dibungkus St.Button supaya klik di mana pun membukanya jadi card. Button
@@ -273,11 +273,10 @@
 
 .noir-island-rail {
   width: 3px;
-  /* Berhenti 14 px di atas tepi bawah: lengkungan 22 px sudah masuk sejauh itu,
-     dan St tidak memotong anak mengikuti radius induk. */
-  margin: 14px 0;
+  margin: 4px 0;
   border-radius: 2px;
   background-color: #da291c;
+  box-shadow: 0 0 6px rgba(218, 41, 28, 0.65);
 }
 
 .noir-island-prog {
@@ -302,7 +301,8 @@
 }
 
 .noir-island-notif-col {
-  min-width: 140px;
+  min-width: 160px;
+  spacing: 2px;
 }
 
 .noir-island-actions {
