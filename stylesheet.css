@@ -32,14 +32,14 @@
   font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
   font-size: 11px;
   color: #ffffff;
-  background-color: #000000;
+  background-color: transparent;
   border-radius: 0 0 28px 28px;
   box-shadow: none;
 }
 
 /* Modern liquid glass modifier & ambient bottom-glow */
 .noir-island--glass {
-  background-color: #000000;
+  background-color: transparent;
   border-radius: 0 0 28px 28px;
   box-shadow: none;
 }

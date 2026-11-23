@@ -3474,25 +3474,21 @@ export class Island {
 
       if (yCornerStart >= yWingEnd) {
         // Mode terpisah (expanded card: h >= 48)
-        // 1. Fill Left Wing black
+        // 1. Fill unified card body in solid black
         cr.moveTo(0, 0);
-        cr.lineTo(R, 0);
-        cr.lineTo(R, R);
+        cr.lineTo(2 * R + w, 0);
+        cr.arcNegative(2 * R + w, R, R, -Math.PI / 2, -Math.PI);
+        cr.lineTo(R + w, yCornerStart);
+        cr.arc(R + w - Rc, yCornerStart, Rc, 0, Math.PI / 2);
+        cr.lineTo(R + Rc, h);
+        cr.arc(R + Rc, yCornerStart, Rc, Math.PI / 2, Math.PI);
+        cr.lineTo(R, yWingEnd);
         cr.arcNegative(0, R, R, 0, -Math.PI / 2);
         cr.closePath();
         cr.setSourceRGBA(0, 0, 0, 1.0);
         cr.fill();
 
-        // 2. Fill Right Wing black
-        cr.moveTo(R + w, 0);
-        cr.lineTo(2 * R + w, 0);
-        cr.arcNegative(2 * R + w, R, R, -Math.PI / 2, -Math.PI);
-        cr.lineTo(R + w, R);
-        cr.closePath();
-        cr.setSourceRGBA(0, 0, 0, 1.0);
-        cr.fill();
-
-        // 3. Continuous Ferrari Red contour:
+        // 2. Continuous Ferrari Red contour:
         cr.arc(0, R, R - 0.5, -Math.PI / 2, 0);
         cr.lineTo(R - 0.5, yCornerStart);
         cr.arcNegative(R - 0.5 + Rc, yCornerStart, Rc, Math.PI, Math.PI / 2);
@@ -3523,26 +3519,20 @@ export class Island {
         const XiR = Xcr + Rc * Math.cos(alphaR);
         const YiR = Yc + Rc * Math.sin(alphaR);
 
-        // 1. Fill Left Wing black
+        // 1. Fill unified notch body in solid black
         cr.moveTo(0, 0);
-        cr.lineTo(R, 0);
-        cr.lineTo(XiL, YiL);
+        cr.lineTo(2 * R + w, 0);
+        cr.lineTo(2 * R + w, 0.5);
+        cr.arcNegative(Xwr, Yw, Rw, -Math.PI / 2, betaR);
+        cr.arc(Xcr, Yc, Rc, alphaR, Math.PI / 2);
+        cr.lineTo(Xcl, h - 0.5);
+        cr.arc(Xcl, Yc, Rc, Math.PI / 2, alphaL);
         cr.arcNegative(0, Yw, Rw, betaL, -Math.PI / 2);
         cr.closePath();
         cr.setSourceRGBA(0, 0, 0, 1.0);
         cr.fill();
 
-        // 2. Fill Right Wing black
-        cr.moveTo(R + w, 0);
-        cr.lineTo(2 * R + w, 0);
-        cr.arcNegative(Xwr, Yw, Rw, -Math.PI / 2, betaR);
-        cr.lineTo(XiR, YiR);
-        cr.lineTo(R + w, 0);
-        cr.closePath();
-        cr.setSourceRGBA(0, 0, 0, 1.0);
-        cr.fill();
-
-        // 3. Continuous Ferrari Red contour:
+        // 2. Continuous Ferrari Red contour:
         cr.arc(0, Yw, Rw, -Math.PI / 2, betaL);
         cr.arcNegative(Xcl, Yc, Rc, alphaL, Math.PI / 2);
         cr.lineTo(Xcr, h - 0.5);
