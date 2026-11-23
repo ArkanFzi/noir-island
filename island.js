@@ -28,6 +28,8 @@ import { HermesBridge } from './src/agents/HermesBridge.js';
 import { ScheduleMonitor } from './src/agents/ScheduleMonitor.js';
 import { PitWallManager } from './src/telemetry/PitWallManager.js';
 import { DropletManager } from './src/droplets/DropletManager.js';
+import { Teleprompter } from './src/camera/Teleprompter.js';
+import { CameraMirror } from './src/camera/CameraMirror.js';
 
 const DBUS_IFACE = 'org.freedesktop.DBus';
 const DBUS_PATH = '/org/freedesktop/DBus';
@@ -590,6 +592,8 @@ export class Island {
     this._pitWallManager = new PitWallManager(() => this._render());
     this._pitWallManager.start();
     this._dropletManager = new DropletManager(() => this._fillDrop());
+    this._teleprompter = new Teleprompter(() => this._renderPrompter());
+    this._cameraMirror = new CameraMirror(() => this._renderCamera());
     this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
     log(`noir-island: fullscreen ${this._fullscreen ? 'on' : 'off'}`);
     this._tickId = GLib.timeout_add(GLib.PRIORITY_LOW, TICK_MS, () => {
@@ -786,6 +790,14 @@ export class Island {
     if (this._dropletManager) {
       this._dropletManager.destroy();
       this._dropletManager = null;
+    }
+    if (this._teleprompter) {
+      this._teleprompter.destroy();
+      this._teleprompter = null;
+    }
+    if (this._cameraMirror) {
+      this._cameraMirror.destroy();
+      this._cameraMirror = null;
     }
     // Efek 3D dibongkar SEBELUM island. Island adalah induk dari widget ban,
     // strip, dan Cavallino, jadi kalau island di-destroy lebih dulu, stage 3D
@@ -2355,6 +2367,46 @@ export class Island {
       this._playSfx('radio');
     });
     radioCol2.add_child(this._radioBoxBtn);
+
+    this._cameraBtn = new St.Button({
+      style_class: 'noir-island-apple-pill',
+      can_focus: true,
+    });
+    this._cameraLabel = new St.Label({text: 'Mirror'});
+    this._cameraBtn.set_child(this._cameraLabel);
+    this._cameraBtn.connect('clicked', () => {
+      if (this._cameraMirror)
+        this._cameraMirror.toggle();
+    });
+
+    this._prompterBtn = new St.Button({
+      style_class: 'noir-island-apple-pill',
+      can_focus: true,
+    });
+    this._prompterLabel = new St.Label({text: 'Prompter'});
+    this._prompterBtn.set_child(this._prompterLabel);
+    this._prompterBtn.connect('clicked', () => {
+      if (this._teleprompter)
+        this._teleprompter.togglePlay();
+    });
+
+    this._prompterWpmBtn = new St.Button({
+      style_class: 'noir-island-apple-pill',
+      can_focus: true,
+    });
+    this._prompterWpmLabel = new St.Label({
+      style_class: 'noir-island-tabular',
+      text: '130 WPM',
+    });
+    this._prompterWpmBtn.set_child(this._prompterWpmLabel);
+    this._prompterWpmBtn.connect('clicked', () => {
+      if (this._teleprompter)
+        this._teleprompter.cycleWpm();
+    });
+
+    radioCol2.add_child(this._cameraBtn);
+    radioCol2.add_child(this._prompterBtn);
+    radioCol2.add_child(this._prompterWpmBtn);
 
     this._radioRow.add_child(this._radioCollapse);
     this._radioRow.add_child(this._hairline('card'));
@@ -6908,12 +6960,37 @@ export class Island {
     }
     if (this._radioMuteLabel)
       this._radioMuteLabel.set_text(isMuted ? 'Unmute' : 'Mute');
-    if (this._radioMuteBtn) {
-      if (isMuted)
-        this._radioMuteBtn.add_style_class_name('noir-island-radio-mute-btn--muted');
-      else
-        this._radioMuteBtn.remove_style_class_name('noir-island-radio-mute-btn--muted');
+    if (this._prompterLabel && this._teleprompter)
+      this._prompterLabel.set_text(this._teleprompter.isPlaying() ? 'Jeda' : 'Prompter');
+    if (this._cameraLabel && this._cameraMirror)
+      this._cameraLabel.set_text(this._cameraMirror.isActive() ? 'Tutup Cam' : 'Mirror Cam');
+  }
+
+  _renderPrompter() {
+    if (!this._teleprompter) return;
+    const s = this._teleprompter.getState();
+    if (this._prompterLabel)
+      this._prompterLabel.set_text(s.playing ? 'Jeda' : 'Prompter');
+    if (this._prompterWpmLabel)
+      this._prompterWpmLabel.set_text(`${s.wpm} WPM`);
+    if (s.playing && s.currentLine && this._liveActivityEngine) {
+      this._liveActivityEngine.push({
+        id: 'teleprompter',
+        source: 'media',
+        priority: 'normal',
+        title: `Prompter [${s.index + 1}/${s.total}]`,
+        subtitle: s.currentLine,
+        ttl: 4,
+        status: 'running',
+      });
     }
+  }
+
+  _renderCamera() {
+    if (!this._cameraMirror) return;
+    const active = this._cameraMirror.isActive();
+    if (this._cameraLabel)
+      this._cameraLabel.set_text(active ? 'Tutup Cam' : 'Mirror Cam');
   }
 
   _winShortName(win) {
