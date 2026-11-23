@@ -264,19 +264,19 @@ const CARD_W = {
 // di ketiga keluarga: kartu media dan kartu dash jatuh di 124 px yang sama,
 // jadi berpindah menu tidak pernah mengubah tinggi card.
 const CARD_H = {
-  media: 176,
+  media: 257,
   notif: NOTIF_H,
-  weather: 176,
-  telemetry: 176,
-  agent: 176,
-  timer: 176,
-  drop: 176,
-  clip: 176,
-  cmd: 176,
-  radio: 176,
-  radar: 176,
-  ignition: 176,
-  bento: 176,
+  weather: 196,
+  telemetry: 236,
+  agent: 236,
+  timer: 216,
+  drop: 236,
+  clip: 216,
+  cmd: 216,
+  radio: 216,
+  radar: 216,
+  ignition: 216,
+  bento: 216,
 };
 
 const LEVEL_W = {
@@ -3238,7 +3238,7 @@ export class Island {
     if (this._ignitionRow?.visible) {
       this._micro3d.updateParams('iris', {
         uClosed: 0.2,
-        uGhostMode: this._ghostMode?.isActive() ? 1.0 : 0.0,
+        uGhostMode: this._ghostMode?.isEnabled() ? 1.0 : 0.0,
       });
     }
   }
@@ -4333,11 +4333,12 @@ export class Island {
         return Math.max(NOTIF_H, Math.round(naturalH + 12));
     }
     const targetRow = this._rowFor(content);
-    if (targetRow && targetRow.has_style_class_name && targetRow.has_style_class_name('noir-island-bento')) {
+    if (targetRow) {
       const [, naturalH] = targetRow.get_preferred_height(this._capFor(level, content));
       if (naturalH > 0) {
         const tabsH = (this._pillTabs && content !== 'notif') ? 34 : 0;
-        return Math.round(naturalH + tabsH + DOCK_PAD_B);
+        const baseH = CARD_H[content] || 176;
+        return Math.max(baseH, Math.round(naturalH + tabsH + DOCK_PAD_B + 10));
       }
     }
     const val = CARD_H[content];
@@ -8195,6 +8196,12 @@ export class Island {
         else if (payload.mode === 'off')
           this._ghostMode.disable();
       }
+      return;
+    }
+    if (payload.action === 'tab' || payload.type === 'tab' || payload.mode_switch) {
+      const targetMode = payload.tab || payload.mode_switch;
+      if (targetMode)
+        this._goToMode(targetMode);
       return;
     }
     if (payload.action === 'dismiss' || payload.type === 'dismiss') {

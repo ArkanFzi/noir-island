@@ -8,8 +8,6 @@ import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 
 const UNIFORMS = `
 uniform float uHover;  // 0..1 active drag hover intensity
-uniform float uPulse;  // subtle ambient glow
-uniform float uTilt;   // cursor tilt parallax
 `;
 
 const SCENE = `

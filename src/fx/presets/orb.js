@@ -7,9 +7,7 @@ import { PRIMS } from '../glsl/sdf.js';
 import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 
 const UNIFORMS = `
-uniform float uEnergy;  // 0..1 audio energy / activity level
-uniform float uPulse;   // 0..1 agent pulse / alert ripple
-uniform float uTilt;    // cursor tilt parallax
+// uEnergy, uPulse, uTilt diwariskan dari DECLS
 `;
 
 const SCENE = `

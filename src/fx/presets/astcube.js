@@ -10,7 +10,6 @@ const UNIFORMS = `
 uniform float uActiveNode; // 0..1 active node index phase
 uniform float uSuccess;    // 1.0 = success (emerald), 0.0 = error (red)
 uniform float uSpin;       // rotation
-uniform float uTilt;       // cursor tilt parallax
 `;
 
 const SCENE = `

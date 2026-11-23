@@ -29,7 +29,7 @@
 }
 
 .noir-island {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-feature-settings: "cv11" 1, "ss01" 1;
   -webkit-font-smoothing: antialiased;
   font-size: 11px;
@@ -139,7 +139,7 @@
 
 .noir-island-stat-label {
   width: 104px;
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.5px;
@@ -147,7 +147,7 @@
 }
 
 .noir-island-stat-value {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-variant-numeric: tabular-nums;
   font-size: 11.5px;
   font-weight: 500;
@@ -156,7 +156,7 @@
 
 /* Angka utama kartu, sejajar dengan judul. Satu angka per kartu. */
 .noir-island-hero {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-variant-numeric: tabular-nums;
   font-size: 18px;
   font-weight: 600;
@@ -194,7 +194,7 @@
 }
 
 .noir-island-kicker {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.5px;
@@ -209,7 +209,7 @@
    berbeda: mulai peek/card angka ini menggantikan jam panel, jadi bobotnya
    harus setara, tidak boleh setipis label sekunder. */
 .noir-island-pilltime {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-variant-numeric: tabular-nums;
   font-size: 15px;
   font-weight: 600;
@@ -245,7 +245,7 @@
 }
 
 .noir-island-time {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-variant-numeric: tabular-nums;
   font-size: 11.5px;
   font-weight: 500;
@@ -393,7 +393,7 @@
 }
 
 .noir-island-btnlabel {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: -0.005em;
@@ -401,7 +401,7 @@
 }
 
 .noir-island-badge {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -429,7 +429,7 @@
 }
 
 .noir-island-hslot-jam {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 9px;
   font-weight: 500;
   color: rgba(242, 242, 242, 0.45);
@@ -440,7 +440,7 @@
 }
 
 .noir-island-hslot-temp {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-variant-numeric: tabular-nums;
   font-size: 11px;
   font-weight: 600;
@@ -475,7 +475,7 @@
 }
 
 .noir-island-lyric-active {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 13px;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -484,7 +484,7 @@
 }
 
 .noir-island-lyric-muted {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 11px;
   font-weight: 400;
   letter-spacing: -0.008em;
@@ -515,7 +515,7 @@
 }
 
 .noir-island-f1-badge {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -646,7 +646,7 @@
 }
 
 .noir-island-tyre-label {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 9px;
   font-weight: 600;
   color: #ffffff;
@@ -673,7 +673,7 @@
   background-color: rgba(255, 255, 255, 0.08);
   box-shadow: none;
   color: rgba(255, 255, 255, 0.94);
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: -0.005em;
@@ -730,9 +730,9 @@
 
 /* Rosso Notch Drop Shelf */
 .noir-island-drop-tile {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
   background-color: rgba(218, 41, 28, 0.15);
   color: #da291c;
   box-shadow: inset 0 0 0 1px rgba(218, 41, 28, 0.45);
@@ -1018,7 +1018,7 @@
 }
 
 .noir-island-telem-label {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1026,7 +1026,7 @@
 }
 
 .noir-island-telem-value {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-variant-numeric: tabular-nums;
   font-size: 15px;
   font-weight: 600;
@@ -1035,7 +1035,7 @@
 }
 
 .noir-island-telem-sub {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 10px;
   font-weight: 400;
   color: rgba(242, 242, 242, 0.45);
@@ -1077,7 +1077,7 @@
 }
 
 .noir-island-hud-label {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 11px;
   font-weight: 500;
   color: rgba(242, 242, 242, 0.92);
@@ -1138,7 +1138,7 @@
 }
 
 .noir-island-drop-empty-title {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.025em;
@@ -1146,7 +1146,7 @@
 }
 
 .noir-island-drop-empty-sub {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 13px;
   font-weight: 400;
   letter-spacing: -0.008em;
@@ -1171,7 +1171,7 @@
 }
 
 .noir-island-drop-item-name {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 13px;
   font-weight: 400;
   letter-spacing: -0.008em;
@@ -1179,7 +1179,7 @@
 }
 
 .noir-island-drop-item-size {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-variant-numeric: tabular-nums;
   font-size: 11.5px;
   font-weight: 500;
@@ -1196,7 +1196,7 @@
 }
 
 .noir-island-drop-status {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-variant-numeric: tabular-nums;
   font-size: 11.5px;
   font-weight: 500;
@@ -1251,7 +1251,7 @@
 }
 
 .noir-island-pill-tab-label {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: -0.005em;
@@ -1267,7 +1267,7 @@
   background-color: rgba(255, 255, 255, 0.08);
   box-shadow: none;
   color: rgba(255, 255, 255, 0.94);
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: -0.005em;
@@ -1387,7 +1387,7 @@
   background-color: rgba(255, 255, 255, 0.08);
   box-shadow: none;
   color: rgba(255, 255, 255, 0.94);
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: -0.005em;
@@ -1532,7 +1532,7 @@
 }
 
 .noir-island-scrubber-time {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   font-size: 11.5px;
   font-weight: 500;
   color: rgba(235, 235, 245, 0.55);
@@ -1617,7 +1617,7 @@
 }
 
 .noir-island-persona-name {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 13px;
   font-weight: 600;
   color: #ffffff;
@@ -1631,14 +1631,14 @@
 }
 
 .noir-island-persona-role {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 11px;
   font-weight: 400;
   color: #8e8e93;
 }
 
 .noir-island-persona-status {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 10px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -1658,14 +1658,14 @@
 }
 
 .noir-island-schedule-text {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 11px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.85);
 }
 
 .noir-island-mcp-badge {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 10px;
   font-weight: 600;
   padding: 2px 6px;
@@ -1695,42 +1695,42 @@
 }
 
 .noir-island-slo-badge {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 11px;
   font-weight: 600;
   color: #30d158;
 }
 
 .noir-island-ping-badge {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 11px;
   font-weight: 500;
   color: #8e8e93;
 }
 
 .noir-island-f1-driver {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 12px;
   font-weight: 700;
   color: #ffffff;
 }
 
 .noir-island-f1-gap {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 11px;
   font-weight: 600;
   color: #30d158;
 }
 
 .noir-island-f1-lap {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 11px;
   font-weight: 500;
   color: #8e8e93;
 }
 
 .noir-island-f1-flag {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -1744,7 +1744,7 @@
 }
 
 .noir-island-f1-tire {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 11px;
   font-weight: 600;
   padding: 2px 8px;
@@ -1786,14 +1786,14 @@
 }
 
 .noir-island-droplet-label {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 11px;
   font-weight: 600;
   color: #ffffff;
 }
 
 .noir-island-droplet-status {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", Inter, sans-serif;
   font-size: 11px;
   font-weight: 500;
   color: #8e8e93;

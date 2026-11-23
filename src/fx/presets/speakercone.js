@@ -9,7 +9,6 @@ import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 const UNIFORMS = `
 uniform float uVolume;     // 0..1 volume / acoustic amplitude
 uniform float uBrightness; // 0..1 screen brightness level
-uniform float uTilt;       // cursor tilt parallax
 `;
 
 const SCENE = `

@@ -9,8 +9,6 @@ import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 const UNIFORMS = `
 uniform float uLoad;   // 0..1 CPU/GPU load
 uniform float uTemp;   // degrees Celsius (30..90)
-uniform float uPulse;  // 0..1 dual-node heartbeat pulse
-uniform float uTilt;   // cursor tilt parallax
 `;
 
 const SCENE = `

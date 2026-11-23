@@ -8,7 +8,6 @@ import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 
 const UNIFORMS = `
 uniform float uScroll; // scroll offset / cycling phase
-uniform float uTilt;   // cursor tilt parallax
 `;
 
 const SCENE = `

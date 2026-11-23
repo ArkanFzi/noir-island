@@ -8,9 +8,7 @@ import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 
 const UNIFORMS = `
 uniform float uOrbitSpin; // accelerated during thinking / tool_calling
-uniform float uPulse;     // 0..1 pulse on active state / awaiting_approval
 uniform float uPersona;   // 0.0 = Jarvis, 1.0 = Friday, 2.0 = Rahela
-uniform float uTilt;      // cursor tilt parallax
 `;
 
 const SCENE = `

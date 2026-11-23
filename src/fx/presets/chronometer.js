@@ -9,7 +9,6 @@ import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 const UNIFORMS = `
 uniform float uProgress; // 0..1 timer elapsed ratio
 uniform float uSpin;     // seconds hand sweep angle
-uniform float uTilt;     // cursor tilt parallax
 `;
 
 const SCENE = `

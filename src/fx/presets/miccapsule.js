@@ -9,7 +9,6 @@ import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 const UNIFORMS = `
 uniform float uMicLevel; // 0..1 live microphone amplitude
 uniform float uMuted;    // 1.0 = muted, 0.0 = live
-uniform float uTilt;     // cursor tilt parallax
 `;
 
 const SCENE = `

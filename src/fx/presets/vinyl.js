@@ -8,7 +8,6 @@ import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 
 const UNIFORMS = `
 uniform float uSpin;   // rotational angle in radians
-uniform float uTilt;   // cursor tilt parallax
 uniform float uBass;   // 0..1 low frequency audio amplitude
 `;
 

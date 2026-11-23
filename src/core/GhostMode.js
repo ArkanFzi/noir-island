@@ -41,6 +41,10 @@ export class GhostMode {
     return this._enabled;
   }
 
+  isActive() {
+    return this._enabled;
+  }
+
   _apply() {
     if (!this._actor) return;
     this._actor.opacity = 102; // ~40% opacity

@@ -9,7 +9,6 @@ import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 const UNIFORMS = `
 uniform float uClosed;    // 0..1 aperture closed phase (1 = fully closed)
 uniform float uGhostMode; // 1.0 = ghost hologram mode, 0.0 = solid carbon
-uniform float uTilt;      // cursor tilt parallax
 `;
 
 const SCENE = `

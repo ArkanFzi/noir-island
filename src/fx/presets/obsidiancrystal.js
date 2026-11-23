@@ -9,7 +9,6 @@ import { APPLE_3D_DECLS } from '../glsl/apple3d.js';
 const UNIFORMS = `
 uniform float uGleam; // 0..1 imminent countdown specular gleam
 uniform float uSpin;  // slow meditative rotation
-uniform float uTilt;  // cursor tilt parallax
 `;
 
 const SCENE = `
