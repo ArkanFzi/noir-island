@@ -54,10 +54,10 @@
   box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
 }
 
-/* Horizon Rail - Continuous Ferrari Rosso line along top panel bottom edge */
+/* Horizon Rail - Permanently hidden for seamless top-panel fusion */
 .noir-island-horizon-rail {
-  background-color: #da291c;
-  height: 1px;
+  background-color: transparent;
+  height: 0;
   box-shadow: none;
 }
 
@@ -190,7 +190,7 @@
 }
 
 .noir-island--live .noir-island-dot {
-  background-color: #da291c;
+  background-color: #ff3b30;
 }
 
 .noir-island-kicker {
@@ -401,13 +401,14 @@
 }
 
 .noir-island-badge {
-  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
-  font-size: 9px;
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-size: 10px;
   font-weight: 600;
-  padding: 1px 5px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
   border-radius: 8px;
-  background-color: rgba(218, 41, 28, 0.16);
-  color: #ff6a58;
+  background-color: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.85);
 }
 
 /* Weather Card (Maranello GT) */
@@ -1359,9 +1360,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-.noir-island-notch-wing,
+.noir-island-notch-wing {
+  background-color: transparent;
+}
+
 .noir-island-contour {
   background-color: transparent;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65);
 }
 
 .noir-island-apple-surface {

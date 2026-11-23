@@ -20,6 +20,11 @@ import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Urgency} from 'resource:///org/gnome/shell/ui/messageTray.js';
 
+import { IpcServer } from './src/core/IpcServer.js';
+import { LiveActivityEngine } from './src/core/LiveActivityEngine.js';
+import { GhostMode } from './src/core/GhostMode.js';
+import { SIZES, COLORS } from './src/core/Tokens.js';
+
 const DBUS_IFACE = 'org.freedesktop.DBus';
 const DBUS_PATH = '/org/freedesktop/DBus';
 const PROPS_IFACE = 'org.freedesktop.DBus.Properties';
@@ -128,7 +133,8 @@ const REV_H = 12;
 // berwarna zona tapi tidak berkedip.
 const REV_HOT_C = 90;
 
-const ANIM_MS = 260;
+// Apple Spring animation duration (280ms-350ms)
+const ANIM_MS = 300;
 const FADE_MS = 120;
 // Anak tangga ramp manual (lihat _rampTo): 16 ms ~ 60 fps, cukup halus untuk
 // fade 120 ms. Pembulatan jadi urusan penulisnya, karena scale_y float.
@@ -567,6 +573,9 @@ export class Island {
     this._startDnd();
     this._startAgenda();
     this._startWeather();
+    this._ghostMode = new GhostMode(this._island);
+    this._liveActivityEngine = new LiveActivityEngine(activity => this._onLiveActivityChanged(activity));
+    this._ipcServer = new IpcServer(payload => this._onIpcPayload(payload));
     this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
     log(`noir-island: fullscreen ${this._fullscreen ? 'on' : 'off'}`);
     this._tickId = GLib.timeout_add(GLib.PRIORITY_LOW, TICK_MS, () => {
@@ -735,6 +744,18 @@ export class Island {
       Main.layoutManager.removeChrome(this._notchContour);
       this._notchContour.destroy();
       this._notchContour = null;
+    }
+    if (this._ipcServer) {
+      this._ipcServer.destroy();
+      this._ipcServer = null;
+    }
+    if (this._liveActivityEngine) {
+      this._liveActivityEngine.destroy();
+      this._liveActivityEngine = null;
+    }
+    if (this._ghostMode) {
+      this._ghostMode.destroy();
+      this._ghostMode = null;
     }
     // Efek 3D dibongkar SEBELUM island. Island adalah induk dari widget ban,
     // strip, dan Cavallino, jadi kalau island di-destroy lebih dulu, stage 3D
@@ -3544,8 +3565,9 @@ export class Island {
         cr.lineTo(2 * R + w, 0.5);
       }
 
-      cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
-      cr.setLineWidth(1.2);
+      // Razor-thin translucent inner glass rim (Apple HIG Contract)
+      cr.setSourceRGBA(1.0, 1.0, 1.0, 0.08);
+      cr.setLineWidth(1.0);
       cr.stroke();
 
       cr.$dispose();
@@ -3576,41 +3598,10 @@ export class Island {
 
   _syncHorizonRail(w, x, h) {
     this._syncNotchWings(w, x, h);
-    const mon = this._monitor();
-    if (!mon || !this._railLeft || !this._railRight)
-      return;
-    const panelH = Math.round(Main.panel.height || 0);
-    const y = Math.round(mon.y + panelH);
-    const railH = 1;
-
-    if (this._fullscreen) {
+    if (this._railLeft)
       this._railLeft.visible = false;
+    if (this._railRight)
       this._railRight.visible = false;
-      return;
-    }
-
-    if (this._stowed || !this._island?.visible || w <= 0) {
-      // Island sedang stowed / terlipat / tidak visible: garis merah utuh 100% selebar monitor
-      this._railLeft.set_position(mon.x, y);
-      this._railLeft.set_size(mon.width, railH);
-      this._railLeft.visible = true;
-      this._railRight.visible = false;
-      return;
-    }
-
-    const R = 14;
-    // Island aktif: pisahkan sayap kiri dan kanan mengikuti posisi sayap notch
-    const leftW = Math.max(0, (x - R) - mon.x);
-    const rightX = Math.round(x + w + R);
-    const rightW = Math.max(0, (mon.x + mon.width) - rightX);
-
-    this._railLeft.set_position(mon.x, y);
-    this._railLeft.set_size(leftW, railH);
-    this._railLeft.visible = leftW > 0;
-
-    this._railRight.set_position(rightX, y);
-    this._railRight.set_size(rightW, railH);
-    this._railRight.visible = rightW > 0;
   }
 
   // Lebar card bergantung pada monitor, tingginya pada posisi panel. Keduanya
@@ -3856,6 +3847,8 @@ export class Island {
   // menidurkan pill jam di tengah hover. Clause privacy adalah pengecualian
   // sadar atas doktrin TIER 29 — lihat _privacy().
   _hasContent(player) {
+    if (this._showingActivity)
+      return true;
     if (this._fullscreen)
       return this._decideState(player) === 'notif';
     return this._decideState(player) !== 'idle' || this._pending.length > 0 ||
@@ -5010,7 +5003,12 @@ export class Island {
   _micApp(s) {
     const id = String(s.get_application_id() ?? '');
     const dariId = id.split('.').filter(x => x && !/^\d+$/.test(x)).pop();
-    return String(dariId || s.get_name() || 'Mikrofon').toUpperCase();
+    let name = String(dariId || s.get_name() || 'Mikrofon');
+    if (name.toLowerCase() === 'pw-cat' || name.toLowerCase() === 'pipewire')
+      name = 'PipeWire';
+    else
+      name = name.charAt(0).toUpperCase() + name.slice(1);
+    return name;
   }
 
   // Edge-trigger: yang membangunkan island hanyalah perpindahan tidak-ada ->
@@ -5025,7 +5023,7 @@ export class Island {
     // Label dihitung di sini, bukan di dalam nilai(): _render() berjalan tiap
     // 500 dtk, dan memindai daftar stream setiap kali artinya membayar kembali
     // polling yang baru saja kita hindari dengan memakai Gvc.
-    this._micLabel = s ? `MIK ${this._micApp(s)}` : '';
+    this._micLabel = s ? this._micApp(s) : '';
     // Hanya perpindahan yang dicetak: "pil tidak bangun" dan "mixer tidak pernah
     // mendapat sinyal" terbaca sama di layar, dan yang pertama itu bug island
     // sementara yang kedua bukan.
@@ -5297,6 +5295,8 @@ export class Island {
   // dihitung isi, sehingga jam mundur stow tidak pernah mulai dan island duduk
   // sebagai pill sampai treknya berhenti.
   _decideState(player) {
+    if (this._showingActivity)
+      return 'notif';
     if (!this._showing && this._pending.length > 0 && !this._dndOff())
       this._surface();
     if (this._showing && !this._dndOff()) {
@@ -5353,6 +5353,10 @@ export class Island {
   // bukan detik.
   _signature(player, state) {
     if (state === 'notif') {
+      if (this._showingActivity) {
+        const a = this._showingActivity;
+        return `activity|${a.id}|${a.source}|${a.title}|${a.subtitle}|${a.progress}|${a.status}`;
+      }
       const {src, n} = this._showing;
       return `notif|${src?.title ?? ''}|${n.title}|${n.body}|${n.urgency}`;
     }
@@ -5420,7 +5424,7 @@ export class Island {
     // State lama yang sedang ditahan bisa kehilangan isinya di tengah dwell
     // (kartu notif masih dilukis padahal _showing sudah kedaluwarsa). Kalau
     // tidak ada yang bisa dilukis, terima kandidat barunya.
-    if ((content === 'notif' && !this._showing) || (content === 'media' && !player))
+    if ((content === 'notif' && !this._showing && !this._showingActivity) || (content === 'media' && !player))
       content = raw;
     // Card adalah permintaan eksplisit; kalau isinya sudah jadi idle, tidak ada
     // lagi yang bisa dibuka.
@@ -5568,7 +5572,7 @@ export class Island {
       this._startWipe(content, this._rowFor(content), outgoing, this._navDir || 1);
     this._navDir = 0;
     const asal = content === 'media' ? player.identity
-      : content === 'notif' ? String(this._showing?.src?.title ?? '?') : '';
+      : content === 'notif' ? String(this._showingActivity?.source ?? this._showing?.src?.title ?? '?') : '';
     // ambient ikut dicetak: provider adalah satu-satunya bagian island yang tidak
     // bisa dibuktikan dari screenshot (pil kosong dan pil mati terlihat sama),
     // dan rig membacanya dari sini.
@@ -5740,15 +5744,33 @@ export class Island {
   }
 
   _fillNotif(badge) {
+    if (this._showingActivity) {
+      const act = this._showingActivity;
+      this._nKicker.set_text(act.source ? act.source.toUpperCase() : 'ACTIVITY');
+      if (act.priority === 'urgent' || act.status === 'error') {
+        this._nKicker.add_style_class_name('noir-island-kicker--hot');
+      } else {
+        this._nKicker.remove_style_class_name('noir-island-kicker--hot');
+      }
+      this._nTitle.set_text(act.title || '');
+      const bodyText = this._oneLine(act.subtitle || '', BODY_MAX);
+      this._nBody.set_text(bodyText);
+      this._nBody.visible = !!bodyText;
+      this._badge.visible = badge > 0;
+      this._badge.set_text(badge > 0 ? `+${badge}` : '');
+      this._fillActivityActions(act);
+      return;
+    }
+
     const {src, n} = this._showing;
     const critical = n.urgency >= Urgency.CRITICAL;
     if (critical) {
-      this._nKicker.set_text('📻 TEAM RADIO: RACE ENGINEER');
+      this._nKicker.set_text('📻 Team Radio: Race Engineer');
       this._nKicker.add_style_class_name('noir-island-kicker--hot');
       if (this._shownNotif !== n)
         this._playSfx('radio');
     } else {
-      this._nKicker.set_text(String(src.title || 'Notifikasi').toUpperCase());
+      this._nKicker.set_text(String(src.title || 'Notifikasi'));
       this._nKicker.remove_style_class_name('noir-island-kicker--hot');
     }
     this._nTitle.set_text(n.title || '');
@@ -5766,6 +5788,22 @@ export class Island {
       this._shownNotif = n;
       this._rail.set_pivot_point(0.5, 0);
       this._rampTo(this._rail, TULIS_SCALE_Y, 1, {dari: 0, dur: RAIL_MS});
+    }
+  }
+
+  _fillActivityActions(act) {
+    this._actBox.destroy_all_children();
+    const acts = (act.actions || []).slice(0, ACT_MAX);
+    for (const a of acts) {
+      const label = this._oneLine(a.label || '', ACT_LABEL_MAX);
+      if (!label)
+        continue;
+      this._actBox.add_child(this._textButton(
+        label, () => {
+          if (this._liveActivityEngine)
+            this._liveActivityEngine.dismiss(act.id);
+          this._render();
+        }, 'noir-island-btn--act'));
     }
   }
 
@@ -7462,6 +7500,44 @@ export class Island {
     showing.n.destroy();
     this._surface();
     this._render();
+  }
+
+  _onLiveActivityChanged(activity) {
+    this._showingActivity = activity;
+    if (activity) {
+      this._wake();
+      if (activity.priority === 'urgent' || activity.status === 'error') {
+        this._cardOpen = true;
+        this._cardMode = 'notif';
+      }
+    } else {
+      if (this._cardMode === 'notif')
+        this._cardOpen = false;
+    }
+    this._render();
+  }
+
+  _onIpcPayload(payload) {
+    if (!payload || typeof payload !== 'object')
+      return;
+    if (payload.action === 'ghost' || payload.type === 'ghost') {
+      if (this._ghostMode) {
+        if (payload.mode === 'toggle')
+          this._ghostMode.toggle();
+        else if (payload.mode === 'on')
+          this._ghostMode.enable();
+        else if (payload.mode === 'off')
+          this._ghostMode.disable();
+      }
+      return;
+    }
+    if (payload.action === 'dismiss' || payload.type === 'dismiss') {
+      if (payload.id && this._liveActivityEngine)
+        this._liveActivityEngine.dismiss(payload.id);
+      return;
+    }
+    if (this._liveActivityEngine)
+      this._liveActivityEngine.push(payload);
   }
 
   _openTarget() {
