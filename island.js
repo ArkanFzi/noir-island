@@ -3596,8 +3596,8 @@ export class Island {
       return;
     }
 
-    if (this._stowed || w <= 0) {
-      // Island sedang stowed / terlipat: garis merah utuh 100% selebar monitor
+    if (this._stowed || !this._island?.visible || w <= 0) {
+      // Island sedang stowed / terlipat / tidak visible: garis merah utuh 100% selebar monitor
       this._railLeft.set_position(mon.x, y);
       this._railLeft.set_size(mon.width, railH);
       this._railLeft.visible = true;
@@ -3932,7 +3932,7 @@ export class Island {
     island.scale_y = 1.0;
     island.set_size(w, h);
     island.set_position(x, y);
-    this._syncHorizonRail(w, x);
+    this._syncHorizonRail(w, x, h);
     log('noir-island: unhide');
   }
 
@@ -5596,6 +5596,12 @@ export class Island {
     // Row terakhir yang menempati kartu. Dipakai wipe berikutnya sebagai alas.
     this._lastCardContent = card ? content : null;
     this._lastCardRow = card ? this._rowFor(content) : null;
+    if (!this._stowed && this._island?.visible) {
+      const curW = this._island.width || targetW;
+      const curH = this._island.height || targetH;
+      const curX = this._island.x || this._anchor(curW)[0];
+      this._syncHorizonRail(curW, curX, curH);
+    }
   }
 
   _fillPill(player, content, jam, badge) {
