@@ -3453,7 +3453,7 @@ export class Island {
       if (this._stowed || !this._island.visible)
         this._syncHorizonRail(0, 0);
       else
-        this._syncHorizonRail(w, x);
+        this._syncHorizonRail(w, x, this._island.height || PEEK_H);
     }
   }
 
@@ -3467,9 +3467,9 @@ export class Island {
       const R = 14;
       const w = Math.max(10, Math.round(this._contourW || this._island?.width || PILL_W));
       const h = Math.max(R, Math.round(this._contourH || this._island?.height || PEEK_H));
-      const r = h > 48 ? 28 : (this._hudOpen ? 14 : 26);
+      const r = Math.min(28, Math.max(4, h - R - 0.5));
       const yWingEnd = R;
-      const yCornerStart = Math.max(0, h - r);
+      const yCornerStart = Math.max(0, h - 0.5 - r);
 
       // 1. Fill Left Wing black
       cr.moveTo(0, 0);
@@ -3493,22 +3493,23 @@ export class Island {
       // Rel panel kiri -> sayap kiri -> sisi kiri -> dasar island -> sisi kanan -> sayap kanan -> rel kanan
       cr.arc(0, R, R - 0.5, -Math.PI / 2, 0);
       if (yCornerStart > yWingEnd) {
-        cr.lineTo(R - 0.5, yCornerStart - 0.5);
+        cr.lineTo(R - 0.5, yCornerStart);
       }
       if (r > 0) {
-        cr.arcNegative(R + r - 0.5, h - r - 0.5, r, Math.PI, Math.PI / 2);
+        cr.arcNegative(R + r - 0.5, yCornerStart, r, Math.PI, Math.PI / 2);
       }
       cr.lineTo(R + w - r - 0.5, h - 0.5);
       if (r > 0) {
-        cr.arcNegative(R + w - r - 0.5, h - r - 0.5, r, Math.PI / 2, 0);
+        cr.arcNegative(R + w - r - 0.5, yCornerStart, r, Math.PI / 2, 0);
       }
       if (yCornerStart > yWingEnd) {
         cr.lineTo(R + w - 0.5, yWingEnd);
       }
-      cr.arc(2 * R + w, R, R - 0.5, -Math.PI, -Math.PI / 2);
+      cr.arc(2 * R + w - 1.0, R, R - 0.5, -Math.PI, -Math.PI / 2);
+      cr.lineTo(2 * R + w, 0.5);
 
       cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
-      cr.setLineWidth(1.0);
+      cr.setLineWidth(1.2);
       cr.stroke();
 
       cr.$dispose();
@@ -3532,7 +3533,7 @@ export class Island {
     this._contourW = w;
     this._contourH = curH;
     this._notchContour.set_position(Math.round(x - R), y);
-    this._notchContour.set_size(Math.round(w + 2 * R), Math.round(curH + 1));
+    this._notchContour.set_size(Math.round(w + 2 * R), Math.round(curH + 2));
     this._notchContour.visible = true;
     this._notchContour.queue_repaint();
   }
@@ -3923,7 +3924,7 @@ export class Island {
       mode: animMode,
       onComplete: () => {
         if (this._island)
-          this._syncHorizonRail(targetW, targetX);
+          this._syncHorizonRail(targetW, targetX, targetH);
       },
     });
   }
@@ -4541,7 +4542,7 @@ export class Island {
           duration: 240,
           mode: Clutter.AnimationMode.EASE_OUT_BACK,
         });
-        this._syncHorizonRail(w, x);
+        this._syncHorizonRail(w, x, h);
         this._setActive(true);
         this._setClock(false);
       } else {
