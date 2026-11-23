@@ -26,6 +26,7 @@ import { GhostMode } from './src/core/GhostMode.js';
 import { SIZES, COLORS } from './src/core/Tokens.js';
 import { HermesBridge } from './src/agents/HermesBridge.js';
 import { ScheduleMonitor } from './src/agents/ScheduleMonitor.js';
+import { PitWallManager } from './src/telemetry/PitWallManager.js';
 
 const DBUS_IFACE = 'org.freedesktop.DBus';
 const DBUS_PATH = '/org/freedesktop/DBus';
@@ -585,6 +586,8 @@ export class Island {
     this._hermesBridge.start();
     this._scheduleMonitor = new ScheduleMonitor(() => this._render());
     this._scheduleMonitor.start();
+    this._pitWallManager = new PitWallManager(() => this._render());
+    this._pitWallManager.start();
     this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
     log(`noir-island: fullscreen ${this._fullscreen ? 'on' : 'off'}`);
     this._tickId = GLib.timeout_add(GLib.PRIORITY_LOW, TICK_MS, () => {
@@ -773,6 +776,10 @@ export class Island {
     if (this._scheduleMonitor) {
       this._scheduleMonitor.destroy();
       this._scheduleMonitor = null;
+    }
+    if (this._pitWallManager) {
+      this._pitWallManager.destroy();
+      this._pitWallManager = null;
     }
     // Efek 3D dibongkar SEBELUM island. Island adalah induk dari widget ban,
     // strip, dan Cavallino, jadi kalau island di-destroy lebih dulu, stage 3D
@@ -1436,6 +1443,7 @@ export class Island {
     // --------------------------------------------------- Bento Telemetry Card
     this._telemetryRow = new St.BoxLayout({
       style_class: 'noir-island-bento noir-island-bento-grid noir-island-dash',
+      vertical: true,
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -1543,6 +1551,106 @@ export class Island {
     this._telemCollapse.set_child(telemGrid);
     this._telemCollapse.connect('clicked', () => this._collapse());
     this._telemetryRow.add_child(this._telemCollapse);
+
+    // Pit-Wall Dual-Mode Container (Tower / OpenF1)
+    const pitWallBox = new St.BoxLayout({
+      style_class: 'noir-island-pitwall-box',
+      vertical: true,
+      x_expand: true,
+    });
+
+    const pwHeader = new St.BoxLayout({
+      style_class: 'noir-island-pitwall-header',
+      x_expand: true,
+    });
+    const pwModeLabel = new St.Label({
+      style_class: 'noir-island-sub-label',
+      text: 'PIT-WALL TELEMETRY',
+      y_align: Clutter.ActorAlign.CENTER,
+      x_expand: true,
+    });
+    this._pwToggleBtn = new St.Button({
+      style_class: 'noir-island-apple-pill noir-island-pitwall-btn',
+      can_focus: false,
+      track_hover: true,
+    });
+    this._pwToggleLabel = new St.Label({
+      style_class: 'noir-island-btnlabel noir-island-tabular',
+      text: 'Tower Mode',
+    });
+    this._pwToggleBtn.set_child(this._pwToggleLabel);
+    this._pwToggleBtn.connect('clicked', () => {
+      if (this._pitWallManager) {
+        this._pitWallManager.toggleMode();
+        this._render();
+      }
+    });
+    pwHeader.add_child(pwModeLabel);
+    pwHeader.add_child(this._pwToggleBtn);
+    pitWallBox.add_child(pwHeader);
+
+    // 1. Tower Panel (Laptop + GCP Cloud)
+    this._pwTowerPanel = new St.BoxLayout({
+      style_class: 'noir-island-apple-surface noir-island-pitwall-panel',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._pwHostSlo = new St.Label({
+      style_class: 'noir-island-slo-badge noir-island-tabular',
+      text: 'LAPTOP 10/10',
+    });
+    this._pwCloudSlo = new St.Label({
+      style_class: 'noir-island-slo-badge noir-island-tabular',
+      text: 'VM 11/11',
+    });
+    this._pwVpcPing = new St.Label({
+      style_class: 'noir-island-ping-badge noir-island-tabular',
+      text: '24ms VPC',
+      x_expand: true,
+      x_align: Clutter.ActorAlign.END,
+    });
+    this._pwTowerPanel.add_child(this._pwHostSlo);
+    this._pwTowerPanel.add_child(this._pwCloudSlo);
+    this._pwTowerPanel.add_child(this._pwVpcPing);
+    pitWallBox.add_child(this._pwTowerPanel);
+
+    // 2. OpenF1 Panel (Race Telemetry)
+    this._pwF1Panel = new St.BoxLayout({
+      style_class: 'noir-island-apple-surface noir-island-pitwall-panel',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
+    });
+    this._pwDriverBadge = new St.Label({
+      style_class: 'noir-island-f1-driver noir-island-tabular',
+      text: 'LEC #16',
+    });
+    this._pwGapLabel = new St.Label({
+      style_class: 'noir-island-f1-gap noir-island-tabular',
+      text: '+0.241s',
+    });
+    this._pwLapLabel = new St.Label({
+      style_class: 'noir-island-f1-lap noir-island-tabular',
+      text: 'L42/57',
+    });
+    this._pwFlagBadge = new St.Label({
+      style_class: 'noir-island-f1-flag noir-island-f1-flag--green',
+      text: 'GREEN',
+    });
+    this._pwTireBadge = new St.Label({
+      style_class: 'noir-island-f1-tire noir-island-f1-tire--soft',
+      text: 'SOFT',
+      x_expand: true,
+      x_align: Clutter.ActorAlign.END,
+    });
+    this._pwF1Panel.add_child(this._pwDriverBadge);
+    this._pwF1Panel.add_child(this._pwGapLabel);
+    this._pwF1Panel.add_child(this._pwLapLabel);
+    this._pwF1Panel.add_child(this._pwFlagBadge);
+    this._pwF1Panel.add_child(this._pwTireBadge);
+    pitWallBox.add_child(this._pwF1Panel);
+
+    this._telemetryRow.add_child(pitWallBox);
 
     this._cardBox.add_child(this._telemetryRow);
 
@@ -6365,6 +6473,43 @@ export class Island {
     this._pushTacho();
     this._pushDrs();
     this._pushGantry();
+    this._fillPitWall();
+  }
+
+  _fillPitWall() {
+    if (!this._pitWallManager)
+      return;
+    const state = this._pitWallManager.getState();
+    const isTower = state.mode === 'tower';
+
+    if (this._pwToggleLabel)
+      this._pwToggleLabel.set_text(isTower ? 'Tower Mode' : 'OpenF1 Mode');
+
+    if (this._pwTowerPanel)
+      this._pwTowerPanel.visible = isTower;
+    if (this._pwF1Panel)
+      this._pwF1Panel.visible = !isTower;
+
+    if (isTower) {
+      if (this._pwHostSlo)
+        this._pwHostSlo.set_text(state.host?.sloText || 'LAPTOP 10/10');
+      if (this._pwCloudSlo)
+        this._pwCloudSlo.set_text(state.cloud?.sloText || 'VM 11/11');
+      if (this._pwVpcPing)
+        this._pwVpcPing.set_text(`${state.cloud?.latencyMs || 24}ms VPC`);
+    } else {
+      const f1 = state.f1 || {};
+      if (this._pwDriverBadge)
+        this._pwDriverBadge.set_text(`${f1.driver || 'LEC'} #${f1.number || '16'}`);
+      if (this._pwGapLabel)
+        this._pwGapLabel.set_text(f1.gap || '+0.241s');
+      if (this._pwLapLabel)
+        this._pwLapLabel.set_text(`L${f1.lap || '42/57'}`);
+      if (this._pwFlagBadge)
+        this._pwFlagBadge.set_text(f1.flag || 'GREEN');
+      if (this._pwTireBadge)
+        this._pwTireBadge.set_text(f1.tire || 'SOFT');
+    }
   }
 
   _fillTimer() {
