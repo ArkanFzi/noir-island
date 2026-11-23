@@ -29,7 +29,9 @@
 }
 
 .noir-island {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-feature-settings: "cv11" 1, "ss01" 1;
+  -webkit-font-smoothing: antialiased;
   font-size: 11px;
   color: #ffffff;
   background-color: transparent;
@@ -137,27 +139,28 @@
 
 .noir-island-stat-label {
   width: 104px;
-  font-family: Titillium Web;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 1.3px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
   color: rgba(242, 242, 242, 0.40);
 }
 
 .noir-island-stat-value {
-  font-family: Titillium Web;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 500;
   color: rgba(242, 242, 242, 0.92);
 }
 
 /* Angka utama kartu, sejajar dengan judul. Satu angka per kartu. */
 .noir-island-hero {
-  font-family: Titillium Web;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
   font-size: 18px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: #f5f5f5;
 }
 
@@ -191,10 +194,10 @@
 }
 
 .noir-island-kicker {
-  font-family: Titillium Web;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 1.3px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
   color: rgba(242, 242, 242, 0.40);
 }
 
@@ -206,10 +209,11 @@
    berbeda: mulai peek/card angka ini menggantikan jam panel, jadi bobotnya
    harus setara, tidak boleh setipis label sekunder. */
 .noir-island-pilltime {
-  font-family: Titillium Web;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
   font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.4px;
+  letter-spacing: -0.01em;
   color: rgba(242, 242, 242, 0.92);
 }
 
@@ -221,27 +225,31 @@
 
 /* Hierarki datang dari ukuran dan bobot (TIER 1-4), bukan dari warna. */
 .noir-island-title {
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
-  color: #f5f5f5;
+  letter-spacing: -0.025em;
+  color: rgba(255, 255, 255, 0.96);
 }
 
 .noir-island-line {
-  font-size: 11px;
-  color: rgba(242, 242, 242, 0.60);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: -0.008em;
+  color: rgba(235, 235, 245, 0.60);
 }
 
 .noir-island-faint {
-  font-size: 10px;
-  color: rgba(242, 242, 242, 0.36);
+  font-size: 11px;
+  font-weight: 400;
+  color: rgba(235, 235, 245, 0.40);
 }
 
 .noir-island-time {
-  font-family: Titillium Web;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  color: rgba(242, 242, 242, 0.55);
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(235, 235, 245, 0.55);
 }
 
 .noir-island-ctl {
@@ -385,17 +393,17 @@
 }
 
 .noir-island-btnlabel {
-  font-family: Titillium Web;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
   color: #f2f2f2;
 }
 
 .noir-island-badge {
-  font-family: Titillium Web;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
   font-size: 9px;
-  font-weight: 700;
+  font-weight: 600;
   padding: 1px 5px;
   border-radius: 8px;
   background-color: rgba(218, 41, 28, 0.16);
@@ -420,9 +428,9 @@
 }
 
 .noir-island-hslot-jam {
-  font-family: Titillium Web;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
   font-size: 9px;
-  font-weight: 600;
+  font-weight: 500;
   color: rgba(242, 242, 242, 0.45);
 }
 
@@ -431,9 +439,10 @@
 }
 
 .noir-island-hslot-temp {
-  font-family: Titillium Web;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   color: #f2f2f2;
 }
 
@@ -448,38 +457,37 @@
 }
 
 .noir-island-cover--cockpit {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  min-height: 40px;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
   border-radius: 10px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 2px 8px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
 .noir-island-lyric-strip {
   margin-top: 4px;
   margin-bottom: 2px;
-  padding: 4px 12px;
-  background-color: rgba(255, 255, 255, 0.05);
-  border-radius: 12px;
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+  padding: 4px 0;
+  background-color: transparent;
+  box-shadow: none;
 }
 
 .noir-island-lyric-active {
-  font-family: Inter, system-ui, -apple-system, sans-serif;
-  font-size: 11px;
-  font-weight: 600;
-  color: #ffffff;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.85);
   line-height: 1.25;
-  text-shadow: 0 0 8px rgba(255, 255, 255, 0.25);
 }
 
 .noir-island-lyric-muted {
-  font-family: Inter, system-ui, -apple-system, sans-serif;
-  font-size: 10px;
-  font-weight: 500;
-  font-style: italic;
-  color: rgba(242, 242, 242, 0.45);
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: -0.008em;
+  color: rgba(235, 235, 245, 0.45);
   line-height: 1.25;
 }
 
@@ -506,10 +514,10 @@
 }
 
 .noir-island-f1-badge {
-  font-family: Titillium Web;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   padding: 1px 5px;
   border-radius: 4px;
   line-height: 1;
@@ -637,9 +645,9 @@
 }
 
 .noir-island-tyre-label {
-  font-family: Titillium Web;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
   font-size: 9px;
-  font-weight: 700;
+  font-weight: 600;
   color: #ffffff;
 }
 
@@ -659,15 +667,16 @@
 .noir-island-cmd-btn,
 .noir-island-radio-mute-btn,
 .noir-island-radar-car {
-  padding: 5px 10px;
-  border-radius: 6px;
-  background-color: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
-  color: rgba(242, 242, 242, 0.85);
-  font-family: Titillium Web;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.94);
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  transition-duration: 120ms;
 }
 
 .noir-island-radio-btn:hover,
@@ -677,9 +686,21 @@
 .noir-island-cmd-btn:hover,
 .noir-island-radio-mute-btn:hover,
 .noir-island-radar-car:hover {
-  background-color: rgba(218, 41, 28, 0.22);
-  box-shadow: inset 0 0 0 1px rgba(218, 41, 28, 0.55);
-  color: #f5f5f5;
+  background-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+  color: #ffffff;
+}
+
+.noir-island-radio-btn:active,
+.noir-island-timer-btn:active,
+.noir-island-drop-btn:active,
+.noir-island-clip-btn:active,
+.noir-island-cmd-btn:active,
+.noir-island-radio-mute-btn:active,
+.noir-island-radar-car:active {
+  background-color: rgba(255, 255, 255, 0.20);
+  box-shadow: none;
+  color: #ffffff;
 }
 
 /* Ferrari Chronograph Lap Timer Card */
@@ -996,25 +1017,26 @@
 }
 
 .noir-island-telem-label {
-  font-family: Inter, Titillium Web, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   color: rgba(242, 242, 242, 0.55);
 }
 
 .noir-island-telem-value {
-  font-family: Inter, Titillium Web, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   color: #f2f2f2;
-  letter-spacing: -0.3px;
+  letter-spacing: -0.01em;
 }
 
 .noir-island-telem-sub {
-  font-family: Inter, Titillium Web, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
   font-size: 10px;
-  font-weight: 500;
+  font-weight: 400;
   color: rgba(242, 242, 242, 0.45);
 }
 
@@ -1054,9 +1076,9 @@
 }
 
 .noir-island-hud-label {
-  font-family: Inter, Titillium Web, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   color: rgba(242, 242, 242, 0.92);
 }
 
@@ -1097,18 +1119,17 @@
    ========================================================================== */
 .noir-island-drop-shelf {
   border-radius: 14px;
-  background-color: rgba(255, 255, 255, 0.04);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  padding: 8px 12px;
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  padding: 10px 14px;
   spacing: 8px;
   min-height: 48px;
 }
 
 .noir-island-drop-shelf--hover,
 .noir-island-drop-shelf--active {
-  background-color: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22),
-              0 0 12px rgba(255, 255, 255, 0.12);
+  background-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
 }
 
 .noir-island-drop-empty {
@@ -1116,23 +1137,25 @@
 }
 
 .noir-island-drop-empty-title {
-  font-family: Titillium Web;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  color: #f2f2f2;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: rgba(255, 255, 255, 0.96);
 }
 
 .noir-island-drop-empty-sub {
-  font-family: Titillium Web;
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.50);
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: -0.008em;
+  color: rgba(235, 235, 245, 0.60);
 }
 
 .noir-island-drop-item {
   border-radius: 10px;
   background-color: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow: none;
   padding: 4px 8px;
   spacing: 8px;
   margin-bottom: 4px;
@@ -1147,16 +1170,19 @@
 }
 
 .noir-island-drop-item-name {
-  font-family: Titillium Web;
-  font-size: 11px;
-  font-weight: 600;
-  color: #ffffff;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: -0.008em;
+  color: rgba(255, 255, 255, 0.96);
 }
 
 .noir-island-drop-item-size {
-  font-family: JetBrains Mono;
-  font-size: 9px;
-  color: rgba(255, 255, 255, 0.55);
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(235, 235, 245, 0.55);
 }
 
 .noir-island-drop-actions {
@@ -1169,10 +1195,11 @@
 }
 
 .noir-island-drop-status {
-  font-family: JetBrains Mono;
-  font-size: 10px;
-  font-weight: 700;
-  color: #da291c;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(235, 235, 245, 0.55);
 }
 
 
@@ -1187,18 +1214,18 @@
 }
 
 .noir-island-pill-tab {
-  padding: 3px 9px;
-  border-radius: 12px;
-  background-color: rgba(255, 255, 255, 0.05);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.65);
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  color: rgba(235, 235, 245, 0.65);
   transition-duration: 120ms;
 }
 
 .noir-island-pill-tab:hover {
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: rgba(255, 255, 255, 0.14);
   color: #ffffff;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  box-shadow: none;
 }
 
 .noir-island-pill-tab:active {
@@ -1207,10 +1234,10 @@
 }
 
 .noir-island-pill-tab--active {
-  background-color: rgba(218, 41, 28, 0.22);
-  box-shadow: inset 0 0 0 1px #da291c, 0 0 8px rgba(218, 41, 28, 0.35);
+  background-color: rgba(218, 41, 28, 0.25);
+  box-shadow: none;
   color: #ffffff;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .noir-island-pill-tab-inner {
@@ -1223,9 +1250,10 @@
 }
 
 .noir-island-pill-tab-label {
-  font-family: Inter, system-ui, -apple-system, sans-serif;
-  font-size: 10px;
-  font-weight: 600;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
   color: inherit;
 }
 
@@ -1234,22 +1262,30 @@
    ========================================================================== */
 .noir-island-ios-badge {
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: 9999px;
   background-color: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.15);
-  color: rgba(255, 255, 255, 0.85);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
-  font-size: 10px;
-  font-weight: 600;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.94);
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
   y-align: center;
 }
 
 .noir-island-ios-badge--ferrari {
-  background-color: rgba(218, 41, 28, 0.18);
-  box-shadow: inset 0 0 0 0.5px rgba(218, 41, 28, 0.65);
+  background-color: rgba(218, 41, 28, 0.20);
+  box-shadow: none;
   color: #ffffff;
-  font-weight: 700;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.noir-island-ios-badge--live {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .noir-island-ios-badge-row {
@@ -1275,21 +1311,21 @@
   min-height: 32px;
   padding: 0;
   border-radius: 16px;
-  background-color: rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25), 0 2px 8px rgba(0, 0, 0, 0.45);
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
   color: #ffffff;
   transition-duration: 120ms;
 }
 
 .noir-island-ios-circle-btn:hover {
-  background-color: rgba(255, 255, 255, 0.24);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.45), 0 4px 10px rgba(0, 0, 0, 0.6);
+  background-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
   color: #ffffff;
 }
 
 .noir-island-ios-circle-btn:active {
-  background-color: #da291c;
-  box-shadow: inset 0 0 0 0.5px #da291c, 0 0 10px rgba(218, 41, 28, 0.65);
+  background-color: rgba(255, 255, 255, 0.20);
+  box-shadow: none;
   color: #ffffff;
 }
 
@@ -1300,14 +1336,14 @@
   min-height: 26px;
   padding: 0;
   border-radius: 13px;
-  background-color: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
   color: rgba(255, 255, 255, 0.85);
   transition-duration: 120ms;
 }
 
 .noir-island-ios-nav-btn:hover {
-  background-color: rgba(255, 255, 255, 0.16);
+  background-color: rgba(255, 255, 255, 0.14);
   color: #ffffff;
 }
 
@@ -1329,26 +1365,32 @@
 }
 
 .noir-island-apple-surface {
-  background-color: rgba(255, 255, 255, 0.05);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.07);
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
   border-radius: 14px;
 }
 
 .noir-island-apple-capsule {
   background-color: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+  box-shadow: none;
   border-radius: 9999px;
 }
 
 .noir-island-apple-pill {
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 9999px;
   background-color: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.90);
-  font-size: 11px;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.94);
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 12px;
   font-weight: 500;
+  letter-spacing: -0.005em;
   y-align: center;
+}
+
+.noir-island-apple-pill:hover {
+  background-color: rgba(255, 255, 255, 0.14);
 }
 
 /* Floating Micro-Dock */
@@ -1363,7 +1405,7 @@
   padding: 3px 6px;
   border-radius: 9999px;
   background-color: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 4px 16px rgba(0, 0, 0, 0.45);
+  box-shadow: none;
 }
 
 .noir-island-dock-item {
@@ -1385,7 +1427,7 @@
 
 .noir-island-dock-item--active {
   background-color: rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25);
+  box-shadow: none;
   color: #ffffff;
 }
 
@@ -1447,14 +1489,14 @@
   min-height: 32px;
   border-radius: 16px;
   background-color: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  box-shadow: none;
   color: #ffffff;
   transition-duration: 120ms;
 }
 
 .noir-island-circle-toggle:hover {
-  background-color: rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25);
+  background-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
 }
 
 .noir-island-circle-toggle--active {
@@ -1485,10 +1527,10 @@
 }
 
 .noir-island-scrubber-time {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
-  font-size: 11px;
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", -apple-system, sans-serif;
+  font-size: 11.5px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(235, 235, 245, 0.55);
   font-variant-numeric: tabular-nums;
   y-align: center;
 }

@@ -1006,7 +1006,7 @@ export class Island {
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._mHeaderBadge = new St.Label({
-      style_class: 'noir-island-apple-pill',
+      style_class: 'noir-island-apple-pill noir-island-ios-badge--live',
       text: '🔴 LIVE',
     });
     badgeRow.add_child(this._mHeaderBadge);
@@ -1116,7 +1116,6 @@ export class Island {
     this._time = new St.Label({ visible: false }); // Dormant reference for compatibility
 
     this._scrubberTrack = new St.Widget({
-      layout_manager: new Clutter.BinLayout(),
       style_class: 'noir-island-scrubber-track',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
@@ -1125,9 +1124,8 @@ export class Island {
     });
     this._scrubberFill = new St.Widget({
       style_class: 'noir-island-scrubber-fill',
-      x_align: Clutter.ActorAlign.START,
-      y_align: Clutter.ActorAlign.FILL,
     });
+    this._scrubberFill.set_position(0, 0);
     this._scrubberFill.set_size(0, 4);
     this._scrubberTrack.add_child(this._scrubberFill);
 
@@ -1591,7 +1589,7 @@ export class Island {
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._timerModeBtn.set_child(new St.Label({text: 'MODE'}));
+    this._timerModeBtn.set_child(new St.Label({text: 'Mode'}));
     this._timerModeBtn.connect('clicked', () => {
       this._timerMode = this._timerMode === 'pomodoro' ? 'stopwatch' : 'pomodoro';
       this._timerRunning = false;
@@ -1604,7 +1602,7 @@ export class Island {
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._timerResetBtn.set_child(new St.Label({text: 'RESET'}));
+    this._timerResetBtn.set_child(new St.Label({text: 'Reset'}));
     this._timerResetBtn.connect('clicked', () => {
       this._timerRunning = false;
       this._timerStart = 0;
@@ -1692,16 +1690,21 @@ export class Island {
 
     const emptyTextCol = new St.BoxLayout({
       vertical: true,
+      x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._dropTitle = new St.Label({
       style_class: 'noir-island-drop-empty-title',
-      text: 'ROSSO NOTCH DROP',
+      text: 'Rosso Notch Drop',
+      x_expand: true,
     });
+    this._noEllipsis(this._dropTitle);
     this._dropSub = new St.Label({
       style_class: 'noir-island-drop-empty-sub',
-      text: 'Tarik berkas dari Files / Browser ke notch',
+      text: 'Menunggu berkas',
+      x_expand: true,
     });
+    this._noEllipsis(this._dropSub);
     emptyTextCol.add_child(this._dropTitle);
     emptyTextCol.add_child(this._dropSub);
 
@@ -1726,7 +1729,7 @@ export class Island {
 
     this._dropHero = new St.Label({
       style_class: 'noir-island-drop-status',
-      text: '0 BERKAS',
+      text: '0 berkas',
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
     });
@@ -1741,21 +1744,21 @@ export class Island {
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._dropOpenBtn.set_child(new St.Label({text: 'BUKA DI FILES'}));
+    this._dropOpenBtn.set_child(new St.Label({text: 'Buka di Files'}));
     this._dropOpenBtn.connect('clicked', () => this._openDropped());
 
     this._dropCopyBtn = new St.Button({
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._dropCopyBtn.set_child(new St.Label({text: 'SALIN PATH'}));
+    this._dropCopyBtn.set_child(new St.Label({text: 'Salin Path'}));
     this._dropCopyBtn.connect('clicked', () => this._copyDroppedPath());
 
     this._dropClearBtn = new St.Button({
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._dropClearBtn.set_child(new St.Label({text: 'BERSIHKAN'}));
+    this._dropClearBtn.set_child(new St.Label({text: 'Bersihkan'}));
     this._dropClearBtn.connect('clicked', () => {
       this._droppedFiles = [];
       this._fillDrop();
@@ -1830,11 +1833,11 @@ export class Island {
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._clipCopyBtn.set_child(new St.Label({text: 'SALIN'}));
+    this._clipCopyBtn.set_child(new St.Label({text: 'Salin'}));
     this._clipCopyBtn.connect('clicked', () => {
       if (this._clipStack.length > 0) {
         St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, this._clipStack[0]);
-        this._clipTitle.set_text('DISALIN KE PAPAN KLIP!');
+        this._clipTitle.set_text('Disalin ke papan klip!');
       }
     });
 
@@ -1842,7 +1845,7 @@ export class Island {
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._clipClearBtn.set_child(new St.Label({text: 'HAPUS'}));
+    this._clipClearBtn.set_child(new St.Label({text: 'Hapus'}));
     this._clipClearBtn.connect('clicked', () => {
       this._clipStack = [];
       this._lastClipText = '';
@@ -1983,7 +1986,7 @@ export class Island {
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._radioMuteLabel = new St.Label({text: 'MUTE'});
+    this._radioMuteLabel = new St.Label({text: 'Mute'});
     this._radioMuteBtn.set_child(this._radioMuteLabel);
     this._radioMuteBtn.connect('clicked', () => {
       try {
@@ -2002,7 +2005,7 @@ export class Island {
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._radioBriefBtn.set_child(new St.Label({text: '🌸 BRIEF'}));
+    this._radioBriefBtn.set_child(new St.Label({text: '🌸 Brief'}));
     this._radioBriefBtn.connect('clicked', () => {
       try {
         const home = GLib.get_home_dir();
@@ -2014,7 +2017,7 @@ export class Island {
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._radioAuditBtn.set_child(new St.Label({text: '🔧 AUDIT'}));
+    this._radioAuditBtn.set_child(new St.Label({text: '🔧 Audit'}));
     this._radioAuditBtn.connect('clicked', () => {
       try {
         const home = GLib.get_home_dir();
@@ -2030,7 +2033,7 @@ export class Island {
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._radioBoxBtn.set_child(new St.Label({text: 'BOX BOX'}));
+    this._radioBoxBtn.set_child(new St.Label({text: 'Box Box'}));
     this._radioBoxBtn.connect('clicked', () => {
       this._playSfx('radio');
     });
@@ -2148,7 +2151,7 @@ export class Island {
       style_class: 'noir-island-apple-pill',
       can_focus: true,
     });
-    this._igniteBtn.set_child(new St.Label({text: 'START ENGINE'}));
+    this._igniteBtn.set_child(new St.Label({text: 'Start Engine'}));
     this._igniteBtn.connect('clicked', () => {
       this._igniteState = this._igniteState === 'IGNITED' ? 'READY' : 'IGNITED';
       this._playSfx('ignite');
@@ -4984,7 +4987,7 @@ export class Island {
     const toCopy = top.path || top.uri;
     St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, toCopy);
     if (this._dropHero)
-      this._dropHero.set_text('DISALIN!');
+      this._dropHero.set_text('Disalin!');
   }
 
   // Source-output = stream yang MEMBACA sebuah sumber. TANPA filter state, dan
@@ -6160,13 +6163,13 @@ export class Island {
       } else {
         this._pomoDone = false;
       }
-      this._timerModeLabel.set_text(remainSec === 0 ? 'PIT STOP REQUIRED' : 'STINT FOCUS');
+      this._timerModeLabel.set_text(remainSec === 0 ? 'Pit Stop Required' : 'Stint Focus');
       this._timerTimeLabel.set_text(mmss(remainSec));
     } else {
       const sec = Math.floor(elapsed / 1000);
       const ms = Math.floor((elapsed % 1000) / 100);
       ratio = (sec % 60) / 60;
-      this._timerModeLabel.set_text('CHRONOGRAPH');
+      this._timerModeLabel.set_text('Chronograph');
       this._timerTimeLabel.set_text(`${mmss(sec)}.${ms}`);
     }
 
@@ -6184,7 +6187,7 @@ export class Island {
     // Angka saja tidak menjawab pertanyaan yang muncul setelah melirik kartu:
     // jam ini sedang jalan atau diparkir?
     this._timerStateText.set_text(this._timerRunning
-      ? 'JALAN' : (this._timerAccum > 0 ? 'JEDA' : 'SIAP'));
+      ? 'Jalan' : (this._timerAccum > 0 ? 'Jeda' : 'Siap'));
 
     if (this._timerPlayBtn) {
       this._timerPlayBtn.set_child(new St.Icon({
@@ -6205,9 +6208,9 @@ export class Island {
         this._dropItemsBox.visible = false;
         this._dropItemsBox.destroy_all_children();
       }
-      this._dropTitle?.set_text('ROSSO NOTCH DROP');
-      this._dropHero?.set_text('0 BERKAS');
-      this._dropSub?.set_text('menunggu berkas');
+      this._dropTitle?.set_text('Rosso Notch Drop');
+      this._dropHero?.set_text('0 berkas');
+      this._dropSub?.set_text('Menunggu berkas');
       this._dropTile?.remove_style_class_name('noir-island-drop-tile--active');
       return;
     }
@@ -6272,7 +6275,7 @@ export class Island {
           style_class: 'noir-island-drop-btn',
           can_focus: true,
         });
-        btnOpen.set_child(new St.Label({text: 'BUKA'}));
+        btnOpen.set_child(new St.Label({text: 'Buka'}));
         btnOpen.connect('clicked', () => {
           try {
             Gio.AppInfo.launch_default_for_uri(file.uri, null);
@@ -6285,11 +6288,11 @@ export class Island {
           style_class: 'noir-island-drop-btn',
           can_focus: true,
         });
-        btnCopy.set_child(new St.Label({text: 'SALIN'}));
+        btnCopy.set_child(new St.Label({text: 'Salin'}));
         btnCopy.connect('clicked', () => {
           St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, file.path || file.uri);
           if (this._dropHero)
-            this._dropHero.set_text('DISALIN!');
+            this._dropHero.set_text('Disalin!');
         });
 
         const btnDel = new St.Button({
@@ -6315,7 +6318,7 @@ export class Island {
     }
 
     const count = this._droppedFiles.length;
-    this._dropHero?.set_text(`${count} BERKAS`);
+    this._dropHero?.set_text(`${count} berkas`);
     const top = this._droppedFiles[0];
     this._dropTitle?.set_text(top.name || 'File Tersimpan');
     this._dropSub?.set_text(top.size || 'ukuran tidak diketahui');
@@ -6441,11 +6444,11 @@ export class Island {
       if (s)
         appName = this._micApp(s);
     }
-    this._radioTitle.set_text('AI PIT WALL · SEKAWAN TRIO');
-    this._radioHero.set_text(isMuted ? 'MUTE' : '24/7');
+    this._radioTitle.set_text('AI Pit Wall · Sekawan Trio');
+    this._radioHero.set_text(isMuted ? 'Mute' : '24/7');
     this._radioSub.set_text(isMuted
-      ? 'MUTED · SUARA MATI'
-      : (this._micOn ? `REC: ${appName} (${mmss(this._radioDuration)})` : 'STANDBY · 🌸 RAHELA | 🔧 JARVIS | 🤖 FRIDAY'));
+      ? 'Muted · Suara mati'
+      : (this._micOn ? `Rec: ${appName} (${mmss(this._radioDuration)})` : 'Standby · 🌸 Rahela | 🔧 Jarvis | 🤖 Friday'));
     if (this._radioSub) {
       if (isMuted)
         this._radioSub.add_style_class_name('noir-island-radio-live--muted');
@@ -6453,7 +6456,7 @@ export class Island {
         this._radioSub.remove_style_class_name('noir-island-radio-live--muted');
     }
     if (this._radioMuteLabel)
-      this._radioMuteLabel.set_text(isMuted ? 'UNMUTE' : 'MUTE');
+      this._radioMuteLabel.set_text(isMuted ? 'Unmute' : 'Mute');
     if (this._radioMuteBtn) {
       if (isMuted)
         this._radioMuteBtn.add_style_class_name('noir-island-radio-mute-btn--muted');
@@ -6468,7 +6471,7 @@ export class Island {
   }
 
   _fillRadar() {
-    this._radarTitle.set_text('AUTODROMO MONZA · RADAR');
+    this._radarTitle.set_text('Autodromo Monza · Radar');
     let winList = [];
     try {
       const ws = global.workspace_manager?.get_active_workspace();
@@ -6507,17 +6510,17 @@ export class Island {
 
   _fillIgnition() {
     if (this._igniteState === 'IGNITED') {
-      this._igniteTitle.set_text('V6 HYBRID POWER UNIT ONLINE');
-      this._igniteHero.set_text('ON');
-      this._igniteSub.set_text('DIOTORISASI · MODE RACE ACTIVE');
+      this._igniteTitle.set_text('V6 Hybrid Power Unit Online');
+      this._igniteHero.set_text('On');
+      this._igniteSub.set_text('Diotorisasi · Mode Race Active');
       if (this._igniteBtn)
-        this._igniteBtn.set_child(new St.Label({text: 'PIT STOP'}));
+        this._igniteBtn.set_child(new St.Label({text: 'Pit Stop'}));
     } else {
-      this._igniteTitle.set_text('SCUDERIA SECURITY · ENGINE START');
-      this._igniteHero.set_text('OFF');
-      this._igniteSub.set_text('SIAPKAN SIDIK JARI / OTORISASI');
+      this._igniteTitle.set_text('Scuderia Security · Engine Start');
+      this._igniteHero.set_text('Off');
+      this._igniteSub.set_text('Siapkan sidik jari / otorisasi');
       if (this._igniteBtn)
-        this._igniteBtn.set_child(new St.Label({text: 'START ENGINE'}));
+        this._igniteBtn.set_child(new St.Label({text: 'Start Engine'}));
     }
     // Tombol langsung memberi umpan balik ke gantry; tanpa ini lampu baru
     // menyalakan setelah tick berikutnya (500 ms) - terasa seperti tidak
