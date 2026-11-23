@@ -731,15 +731,10 @@ export class Island {
       this._railRight.destroy();
       this._railRight = null;
     }
-    if (this._notchWingLeft) {
-      Main.layoutManager.removeChrome(this._notchWingLeft);
-      this._notchWingLeft.destroy();
-      this._notchWingLeft = null;
-    }
-    if (this._notchWingRight) {
-      Main.layoutManager.removeChrome(this._notchWingRight);
-      this._notchWingRight.destroy();
-      this._notchWingRight = null;
+    if (this._notchContour) {
+      Main.layoutManager.removeChrome(this._notchContour);
+      this._notchContour.destroy();
+      this._notchContour = null;
     }
     // Efek 3D dibongkar SEBELUM island. Island adalah induk dari widget ban,
     // strip, dan Cavallino, jadi kalau island di-destroy lebih dulu, stage 3D
@@ -3463,16 +3458,19 @@ export class Island {
   }
 
   _buildNotchWings() {
-    const R = 14;
-    this._notchWingLeft = new St.DrawingArea({
-      style_class: 'noir-island-notch-wing',
-      width: R,
-      height: R,
+    this._notchContour = new St.DrawingArea({
+      style_class: 'noir-island-contour',
       visible: false,
     });
-    this._notchWingLeft.set_size(R, R);
-    this._notchWingLeft.connect('repaint', (area) => {
+    this._notchContour.connect('repaint', (area) => {
       const cr = area.get_context();
+      const R = 14;
+      const w = Math.max(10, Math.round(this._island?.width || PILL_W));
+      const h = Math.max(R, Math.round(this._island?.height || PEEK_H));
+      const rBottom = this._hudOpen ? 14 : 28;
+      const r = Math.min(rBottom, Math.max(0, h - R));
+
+      // 1. Fill Left Wing black
       cr.moveTo(0, 0);
       cr.lineTo(R, 0);
       cr.lineTo(R, R);
@@ -3481,65 +3479,59 @@ export class Island {
       cr.setSourceRGBA(0, 0, 0, 1.0);
       cr.fill();
 
-      // Continuous Ferrari Red contour along concave arc
-      cr.arcNegative(0, R, R - 0.5, 0, -Math.PI / 2);
-      cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
-      cr.setLineWidth(1.2);
-      cr.stroke();
-
-      cr.$dispose();
-    });
-
-    this._notchWingRight = new St.DrawingArea({
-      style_class: 'noir-island-notch-wing',
-      width: R,
-      height: R,
-      visible: false,
-    });
-    this._notchWingRight.set_size(R, R);
-    this._notchWingRight.connect('repaint', (area) => {
-      const cr = area.get_context();
-      cr.moveTo(0, R);
-      cr.lineTo(0, 0);
-      cr.lineTo(R, 0);
-      cr.arcNegative(R, R, R, -Math.PI / 2, -Math.PI);
+      // 2. Fill Right Wing black
+      cr.moveTo(R + w, 0);
+      cr.lineTo(2 * R + w, 0);
+      cr.arcNegative(2 * R + w, R, R, -Math.PI / 2, -Math.PI);
+      cr.lineTo(R + w, R);
       cr.closePath();
       cr.setSourceRGBA(0, 0, 0, 1.0);
       cr.fill();
 
-      // Continuous Ferrari Red contour along concave arc
-      cr.arcNegative(R, R, R - 0.5, -Math.PI / 2, -Math.PI);
+      // 3. Continuous Ferrari Red contour:
+      // Rel panel kiri -> sayap kiri -> sisi kiri -> dasar island -> sisi kanan -> sayap kanan -> rel kanan
+      cr.arc(0, R, R - 0.5, -Math.PI / 2, 0);
+      cr.lineTo(R - 0.5, h - r - 0.5);
+      if (r > 0) {
+        cr.arcNegative(R + r - 0.5, h - r - 0.5, r, Math.PI, Math.PI / 2);
+      }
+      cr.lineTo(R + w - r - 0.5, h - 0.5);
+      if (r > 0) {
+        cr.arcNegative(R + w - r - 0.5, h - r - 0.5, r, Math.PI / 2, 0);
+      }
+      cr.lineTo(R + w - 0.5, R);
+      cr.arc(2 * R + w, R, R - 0.5, -Math.PI, -Math.PI / 2);
+
       cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
-      cr.setLineWidth(1.2);
+      cr.setLineWidth(1.0);
       cr.stroke();
 
       cr.$dispose();
     });
 
-    Main.layoutManager.addChrome(this._notchWingLeft, {affectsInputRegion: false, trackFullscreen: true});
-    Main.layoutManager.addChrome(this._notchWingRight, {affectsInputRegion: false, trackFullscreen: true});
+    Main.layoutManager.addChrome(this._notchContour, {affectsInputRegion: false, trackFullscreen: true});
   }
 
-  _syncNotchWings(w, x) {
-    if (!this._notchWingLeft || !this._notchWingRight)
+  _syncNotchWings(w, x, h) {
+    if (!this._notchContour)
       return;
     if (this._stowed || this._fullscreen || !this._island?.visible || w <= 0) {
-      this._notchWingLeft.visible = false;
-      this._notchWingRight.visible = false;
+      this._notchContour.visible = false;
       return;
     }
     const R = 14;
     const mon = this._monitor();
     if (!mon) return;
     const y = Math.round(mon.y + (Main.panel.height || 0));
-    this._notchWingLeft.set_position(Math.round(x - R), y);
-    this._notchWingLeft.visible = true;
-    this._notchWingRight.set_position(Math.round(x + w), y);
-    this._notchWingRight.visible = true;
+    const curH = Math.round(h || this._island?.height || PEEK_H);
+    this._notchContour.set_position(Math.round(x - R), y);
+    this._notchContour.set_size(Math.round(w + 2 * R), Math.round(curH + 1));
+    this._notchContour.visible = true;
+    this._notchContour.queue_repaint();
   }
 
-  _syncHorizonRail(w, x) {
-    this._syncNotchWings(w, x);
+  _syncHorizonRail(w, x, h) {
+    this._syncNotchWings(w, x, h);
     const mon = this._monitor();
     if (!mon || !this._railLeft || !this._railRight)
       return;
@@ -4004,7 +3996,7 @@ export class Island {
         const [curX, curY] = this._anchor(curW);
         this._island.set_size(curW, curH);
         this._island.set_position(curX, curY);
-        this._syncHorizonRail(curW, curX);
+        this._syncHorizonRail(curW, curX, curH);
         const pw = Math.max(0, curW - 2 * PROG_INSET);
         this._progress.set_size(pw, PROGRESS_H);
         if (p >= 1) {
@@ -4012,7 +4004,7 @@ export class Island {
           this._isMorphing = false;
           this._island.set_size(w, h);
           this._island.set_position(x, y);
-          this._syncHorizonRail(w, x);
+          this._syncHorizonRail(w, x, h);
           this._progress.set_size(this._progW, PROGRESS_H);
           return GLib.SOURCE_REMOVE;
         }
@@ -4028,7 +4020,7 @@ export class Island {
       this._island.set_position(x, y);
       this._island.scale_x = 1.0;
       this._island.scale_y = 1.0;
-      this._syncHorizonRail(w, x);
+      this._syncHorizonRail(w, x, h);
       this._progress.set_size(this._progW, PROGRESS_H);
     }
 
