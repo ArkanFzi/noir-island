@@ -1800,6 +1800,29 @@
   margin-right: 8px;
 }
 
+/* Micro-3D Visual System Slots */
+.noir-island-vinyl-slot {
+  width: 56px;
+  height: 56px;
+}
+
+.noir-island-neural-slot {
+  width: 48px;
+  height: 48px;
+}
+
+.noir-island-portal-slot {
+  width: 48px;
+  height: 48px;
+}
+
+.noir-island-server-slot {
+  width: 48px;
+  height: 48px;
+  margin-right: 6px;
+}
+
+
 
 
 

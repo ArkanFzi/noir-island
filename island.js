@@ -30,6 +30,12 @@ import { PitWallManager } from './src/telemetry/PitWallManager.js';
 import { DropletManager } from './src/droplets/DropletManager.js';
 import { Teleprompter } from './src/camera/Teleprompter.js';
 import { CameraMirror } from './src/camera/CameraMirror.js';
+import { Micro3DManager } from './src/fx/Micro3DManager.js';
+import { preset as orbPreset } from './src/fx/presets/orb.js';
+import { preset as vinylPreset } from './src/fx/presets/vinyl.js';
+import { preset as neuralPreset } from './src/fx/presets/neuralcore.js';
+import { preset as portalPreset } from './src/fx/presets/portal.js';
+import { preset as serverNodePreset } from './src/fx/presets/servernode.js';
 
 const DBUS_IFACE = 'org.freedesktop.DBus';
 const DBUS_PATH = '/org/freedesktop/DBus';
@@ -594,6 +600,8 @@ export class Island {
     this._dropletManager = new DropletManager(() => this._fillDrop());
     this._teleprompter = new Teleprompter(() => this._renderPrompter());
     this._cameraMirror = new CameraMirror(() => this._renderCamera());
+    this._micro3d = new Micro3DManager(() => this._opt);
+    this._initMicro3D();
     this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
     log(`noir-island: fullscreen ${this._fullscreen ? 'on' : 'off'}`);
     this._tickId = GLib.timeout_add(GLib.PRIORITY_LOW, TICK_MS, () => {
@@ -798,6 +806,10 @@ export class Island {
     if (this._cameraMirror) {
       this._cameraMirror.destroy();
       this._cameraMirror = null;
+    }
+    if (this._micro3d) {
+      this._micro3d.destroy();
+      this._micro3d = null;
     }
     // Efek 3D dibongkar SEBELUM island. Island adalah induk dari widget ban,
     // strip, dan Cavallino, jadi kalau island di-destroy lebih dulu, stage 3D
@@ -1017,6 +1029,13 @@ export class Island {
       x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
     });
+
+    this._vinylSlot = new St.Bin({
+      style_class: 'noir-island-vinyl-slot',
+      x_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._coverTile.add_child(this._vinylSlot);
 
     this._cover = new St.Bin({
       style_class: 'noir-island-cover noir-island-cover--bento',
@@ -1613,6 +1632,11 @@ export class Island {
       x_expand: true,
       y_align: Clutter.ActorAlign.CENTER,
     });
+    this._serverNodeSlot = new St.Bin({
+      style_class: 'noir-island-server-slot',
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._pwTowerPanel.add_child(this._serverNodeSlot);
     this._pwHostSlo = new St.Label({
       style_class: 'noir-island-slo-badge noir-island-tabular',
       text: 'LAPTOP 10/10',
@@ -1680,6 +1704,13 @@ export class Island {
       y_expand: true,
       visible: false,
     });
+
+    this._neuralSlot = new St.Bin({
+      style_class: 'noir-island-neural-slot',
+      x_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._agentsRow.add_child(this._neuralSlot);
 
     const personaGrid = new St.BoxLayout({
       style_class: 'noir-island-agents-grid',
@@ -1936,13 +1967,12 @@ export class Island {
       x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
     });
-    this._dropIcon = new St.Icon({
-      icon_name: 'folder-download-symbolic',
-      icon_size: 20,
+    this._portalSlot = new St.Bin({
+      style_class: 'noir-island-portal-slot',
       x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
     });
-    this._dropTile.set_child(this._dropIcon);
+    this._dropTile.set_child(this._portalSlot);
 
     const emptyTextCol = new St.BoxLayout({
       vertical: true,
@@ -3053,6 +3083,7 @@ export class Island {
     this._syncTacho();
     this._syncDrs();
     this._syncGantry();
+    this._syncMicro3D();
 
     if (!this._fx)
       return;
@@ -3065,6 +3096,87 @@ export class Island {
     this._fx.setPulse(this._fxProbe ? 0 : Math.min(1, sisa / 2600));
     this._fx.setEnergy((this._cpuUsage || 0) / 100);
     this._syncLogo();
+  }
+
+  _initMicro3D() {
+    if (!this._micro3d)
+      return;
+
+    // 1. Compact Pill: Ferrofluid / Mercury Orb (22x22)
+    if (this._pillLogoBox) {
+      this._micro3d.mount('orb', this._pillLogoBox, 22, 22, orbPreset);
+    }
+
+    // 2. Media Tab: 3D Smoked Glass Vinyl Disc (56x56)
+    if (this._vinylSlot) {
+      let vinylSpin = 0;
+      this._micro3d.mount('vinyl', this._vinylSlot, 56, 56, vinylPreset, (dt) => {
+        const p = this._pick();
+        const playing = p?.status === 'Playing';
+        if (playing)
+          vinylSpin += dt * 3.5;
+        return { uSpin: vinylSpin, uBass: playing ? 0.6 : 0.0 };
+      });
+    }
+
+    // 3. AI Agent Command: 3D Glass Tesseract / Neural Core (48x48)
+    if (this._neuralSlot) {
+      let orbitSpin = 0;
+      this._micro3d.mount('neuralcore', this._neuralSlot, 48, 48, neuralPreset, (dt) => {
+        orbitSpin += dt * 1.5;
+        const personas = this._hermesBridge?.getState()?.personas || {};
+        let personaId = 0.0; // Jarvis
+        if (personas.friday?.active) personaId = 1.0;
+        else if (personas.rahela?.active) personaId = 2.0;
+        return { uOrbitSpin: orbitSpin, uPersona: personaId, uPulse: 0.5 };
+      });
+    }
+
+    // 4. Rosso Notch Drop: 3D Frosted Glass Tray / Gravity Portal (48x48)
+    if (this._portalSlot) {
+      this._micro3d.mount('portal', this._portalSlot, 48, 48, portalPreset);
+    }
+
+    // 5. Pit-Wall Telemetry: 3D Dark Silicon Server Node (48x48)
+    if (this._serverNodeSlot) {
+      this._micro3d.mount('servernode', this._serverNodeSlot, 48, 48, serverNodePreset);
+    }
+  }
+
+  _syncMicro3D() {
+    if (!this._micro3d)
+      return;
+
+    const opt = this._opt;
+    if (opt.fxMode === 'off' || this._stowed || this._fullscreen) {
+      this._micro3d.setSlotVisible('orb', false);
+      this._micro3d.setSlotVisible('vinyl', false);
+      this._micro3d.setSlotVisible('neuralcore', false);
+      this._micro3d.setSlotVisible('portal', false);
+      this._micro3d.setSlotVisible('servernode', false);
+      return;
+    }
+
+    // Zero-Idle-GPU: Only active tab runs 3D!
+    this._micro3d.setSlotVisible('orb', this._level === 'pill');
+    this._micro3d.setSlotVisible('vinyl', this._level === 'card' && !!this._mediaRow?.visible);
+    this._micro3d.setSlotVisible('neuralcore', this._level === 'card' && !!this._agentsRow?.visible);
+    this._micro3d.setSlotVisible('portal', this._level === 'card' && !!this._dropRow?.visible);
+    this._micro3d.setSlotVisible('servernode', this._level === 'card' && !!this._telemetryRow?.visible && !!this._pwTowerPanel?.visible);
+
+    // Update dynamic params for active objects
+    if (this._dropRow?.visible) {
+      const hasFiles = this._droppedFiles && this._droppedFiles.length > 0;
+      this._micro3d.updateParams('portal', { uHover: hasFiles ? 0.8 : 0.0, uPulse: 0.4 });
+    }
+
+    if (this._telemetryRow?.visible) {
+      this._micro3d.updateParams('servernode', {
+        uLoad: (this._cpuUsage || 0) / 100,
+        uTemp: this._cpuTemp || 45,
+        uPulse: 0.6,
+      });
+    }
   }
 
   // ------------------------------------------------------ Cavallino di pill
