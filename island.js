@@ -3465,10 +3465,11 @@ export class Island {
     this._notchContour.connect('repaint', (area) => {
       const cr = area.get_context();
       const R = 14;
-      const w = Math.max(10, Math.round(this._island?.width || PILL_W));
-      const h = Math.max(R, Math.round(this._island?.height || PEEK_H));
-      const rBottom = this._hudOpen ? 14 : 28;
-      const r = Math.min(rBottom, Math.max(0, h - R));
+      const w = Math.max(10, Math.round(this._contourW || this._island?.width || PILL_W));
+      const h = Math.max(R, Math.round(this._contourH || this._island?.height || PEEK_H));
+      const r = h > 48 ? 28 : (this._hudOpen ? 14 : 26);
+      const yWingEnd = R;
+      const yCornerStart = Math.max(0, h - r);
 
       // 1. Fill Left Wing black
       cr.moveTo(0, 0);
@@ -3491,7 +3492,9 @@ export class Island {
       // 3. Continuous Ferrari Red contour:
       // Rel panel kiri -> sayap kiri -> sisi kiri -> dasar island -> sisi kanan -> sayap kanan -> rel kanan
       cr.arc(0, R, R - 0.5, -Math.PI / 2, 0);
-      cr.lineTo(R - 0.5, h - r - 0.5);
+      if (yCornerStart > yWingEnd) {
+        cr.lineTo(R - 0.5, yCornerStart - 0.5);
+      }
       if (r > 0) {
         cr.arcNegative(R + r - 0.5, h - r - 0.5, r, Math.PI, Math.PI / 2);
       }
@@ -3499,7 +3502,9 @@ export class Island {
       if (r > 0) {
         cr.arcNegative(R + w - r - 0.5, h - r - 0.5, r, Math.PI / 2, 0);
       }
-      cr.lineTo(R + w - 0.5, R);
+      if (yCornerStart > yWingEnd) {
+        cr.lineTo(R + w - 0.5, yWingEnd);
+      }
       cr.arc(2 * R + w, R, R - 0.5, -Math.PI, -Math.PI / 2);
 
       cr.setSourceRGBA(0.855, 0.161, 0.110, 1.0); // #da291c
@@ -3524,6 +3529,8 @@ export class Island {
     if (!mon) return;
     const y = Math.round(mon.y + (Main.panel.height || 0));
     const curH = Math.round(h || this._island?.height || PEEK_H);
+    this._contourW = w;
+    this._contourH = curH;
     this._notchContour.set_position(Math.round(x - R), y);
     this._notchContour.set_size(Math.round(w + 2 * R), Math.round(curH + 1));
     this._notchContour.visible = true;
