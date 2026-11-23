@@ -24,6 +24,8 @@ import { IpcServer } from './src/core/IpcServer.js';
 import { LiveActivityEngine } from './src/core/LiveActivityEngine.js';
 import { GhostMode } from './src/core/GhostMode.js';
 import { SIZES, COLORS } from './src/core/Tokens.js';
+import { HermesBridge } from './src/agents/HermesBridge.js';
+import { ScheduleMonitor } from './src/agents/ScheduleMonitor.js';
 
 const DBUS_IFACE = 'org.freedesktop.DBus';
 const DBUS_PATH = '/org/freedesktop/DBus';
@@ -230,6 +232,7 @@ const CARD_W = {
   notif: NOTIF_W,
   weather: MEDIA_W,
   telemetry: MEDIA_W,
+  agent: MEDIA_W,
   timer: MEDIA_W,
   drop: MEDIA_W,
   clip: MEDIA_W,
@@ -250,6 +253,7 @@ const CARD_H = {
   notif: NOTIF_H,
   weather: 176,
   telemetry: 176,
+  agent: 176,
   timer: 176,
   drop: 176,
   clip: 176,
@@ -271,6 +275,7 @@ const LEVEL_W = {
 const NAV_ITEMS = [
   { id: 'media', icon: 'audio-x-generic-symbolic', label: 'Media' },
   { id: 'telemetry', icon: 'utilities-system-monitor-symbolic', label: 'Telem' },
+  { id: 'agent', icon: 'user-available-symbolic', label: 'Agents' },
   { id: 'timer', icon: 'preferences-system-time-symbolic', label: 'Timer' },
   { id: 'drop', icon: 'folder-download-symbolic', label: 'Drop' },
   { id: 'clip', icon: 'edit-copy-symbolic', label: 'Clip' },
@@ -576,6 +581,10 @@ export class Island {
     this._ghostMode = new GhostMode(this._island);
     this._liveActivityEngine = new LiveActivityEngine(activity => this._onLiveActivityChanged(activity));
     this._ipcServer = new IpcServer(payload => this._onIpcPayload(payload));
+    this._hermesBridge = new HermesBridge(() => this._render());
+    this._hermesBridge.start();
+    this._scheduleMonitor = new ScheduleMonitor(() => this._render());
+    this._scheduleMonitor.start();
     this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
     log(`noir-island: fullscreen ${this._fullscreen ? 'on' : 'off'}`);
     this._tickId = GLib.timeout_add(GLib.PRIORITY_LOW, TICK_MS, () => {
@@ -756,6 +765,14 @@ export class Island {
     if (this._ghostMode) {
       this._ghostMode.destroy();
       this._ghostMode = null;
+    }
+    if (this._hermesBridge) {
+      this._hermesBridge.destroy();
+      this._hermesBridge = null;
+    }
+    if (this._scheduleMonitor) {
+      this._scheduleMonitor.destroy();
+      this._scheduleMonitor = null;
     }
     // Efek 3D dibongkar SEBELUM island. Island adalah induk dari widget ban,
     // strip, dan Cavallino, jadi kalau island di-destroy lebih dulu, stage 3D
@@ -1528,6 +1545,98 @@ export class Island {
     this._telemetryRow.add_child(this._telemCollapse);
 
     this._cardBox.add_child(this._telemetryRow);
+
+    // --------------------------------------------------- Bento Agents Command Center Card
+    this._agentsRow = new St.BoxLayout({
+      style_class: 'noir-island-bento noir-island-bento-grid noir-island-dash noir-island-agents-card',
+      vertical: true,
+      x_expand: true,
+      y_expand: true,
+      visible: false,
+    });
+
+    const personaGrid = new St.BoxLayout({
+      style_class: 'noir-island-agents-grid',
+      x_expand: true,
+    });
+
+    this._personaWidgets = {};
+    const personaConfigs = [
+      { id: 'jarvis', name: 'Jarvis', role: 'Lead System Agent' },
+      { id: 'friday', name: 'Friday', role: 'Ops & Telegram' },
+      { id: 'rahela', name: 'Rahela', role: 'Voice Assistant' },
+    ];
+
+    for (const p of personaConfigs) {
+      const pill = new St.BoxLayout({
+        style_class: 'noir-island-apple-surface noir-island-persona-pill',
+        x_expand: true,
+        vertical: true,
+      });
+
+      const header = new St.BoxLayout({
+        style_class: 'noir-island-persona-header',
+        x_expand: true,
+      });
+      const name = new St.Label({
+        style_class: 'noir-island-persona-name',
+        text: p.name,
+      });
+      const dot = new St.Widget({
+        style_class: 'noir-island-persona-dot',
+        y_align: Clutter.ActorAlign.CENTER,
+      });
+      header.add_child(name);
+      header.add_child(dot);
+
+      const role = new St.Label({
+        style_class: 'noir-island-persona-role',
+        text: p.role,
+      });
+
+      const status = new St.Label({
+        style_class: 'noir-island-persona-status',
+        text: 'Checking...',
+      });
+
+      pill.add_child(header);
+      pill.add_child(role);
+      pill.add_child(status);
+
+      personaGrid.add_child(pill);
+      this._personaWidgets[p.id] = { pill, dot, status };
+    }
+    this._agentsRow.add_child(personaGrid);
+
+    const scheduleBar = new St.BoxLayout({
+      style_class: 'noir-island-apple-surface noir-island-schedule-bar',
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
+    const schedIcon = new St.Icon({
+      icon_name: 'preferences-system-time-symbolic',
+      icon_size: 14,
+      style_class: 'noir-island-schedule-icon',
+    });
+    this._schedLabel = new St.Label({
+      style_class: 'noir-island-schedule-text noir-island-tabular',
+      text: 'Loading schedule...',
+      x_expand: true,
+    });
+
+    const mcpBadge = new St.Label({
+      style_class: 'noir-island-mcp-badge noir-island-tabular',
+      text: 'MCP: 6 Active',
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
+    scheduleBar.add_child(schedIcon);
+    scheduleBar.add_child(this._schedLabel);
+    scheduleBar.add_child(mcpBadge);
+    this._agentsRow.add_child(scheduleBar);
+
+    this._cardBox.add_child(this._agentsRow);
 
     // Retain dormant references for legacy/F1 helpers to avoid null errors
     this._telemTile = new St.Widget({ visible: false });
@@ -3844,7 +3953,7 @@ export class Island {
         return 'pill';
       return this._hoverOn ? 'pill' : null;
     }
-    if (content === 'weather' || content === 'telemetry' || content === 'timer' ||
+    if (content === 'weather' || content === 'telemetry' || content === 'agent' || content === 'timer' ||
         content === 'drop' || content === 'clip' || content === 'cmd' || content === 'radio' ||
         content === 'radar' || content === 'ignition') {
       const bangun = this._awake();
@@ -4095,7 +4204,7 @@ export class Island {
     this._fadeTo(level, content);
     this._setActive(true);
     this._setClock(level === 'pill');
-    this._armOutside(level === 'card' && (content === 'media' || content === 'weather' || content === 'telemetry' || content === 'timer' || content === 'drop' || content === 'clip' || content === 'cmd' || content === 'radio' || content === 'radar' || content === 'ignition'));
+    this._armOutside(level === 'card' && (content === 'media' || content === 'weather' || content === 'telemetry' || content === 'agent' || content === 'timer' || content === 'drop' || content === 'clip' || content === 'cmd' || content === 'radio' || content === 'radar' || content === 'ignition'));
 
     if (level === 'card' && this._lastLevel !== 'card') {
       this._playSfx('drs');
@@ -4122,6 +4231,7 @@ export class Island {
       case 'notif': return this._notifRow;
       case 'weather': return this._weatherRow;
       case 'telemetry': return this._telemetryRow;
+      case 'agent': return this._agentsRow;
       case 'timer': return this._timerRow;
       case 'drop': return this._dropRow;
       case 'clip': return this._clipRow;
@@ -5402,6 +5512,10 @@ export class Island {
     if (state === 'telemetry') {
       return `telemetry|${Math.round(this._cpuUsage)}|${this._memUsedText}|${this._netRxText}`;
     }
+    if (state === 'agent') {
+      const s = this._hermesBridge?.getState()?.summary;
+      return `agent|${s?.healthy ?? 0}|${s?.warnings ?? 0}|${this._scheduleMonitor?.getSummary() ?? ''}`;
+    }
     if (state === 'timer') {
       return `timer|${this._timerMode}|${this._timerRunning}|${Math.floor(this._timerAccum / 1000)}`;
     }
@@ -5493,7 +5607,7 @@ export class Island {
         this._stow();
       return;
     }
-    this._armOutside(level === 'card' && (content === 'media' || content === 'weather' || content === 'telemetry' || content === 'timer' || content === 'drop' || content === 'clip' || content === 'cmd' || content === 'radio' || content === 'radar' || content === 'ignition'));
+    this._armOutside(level === 'card' && (content === 'media' || content === 'weather' || content === 'telemetry' || content === 'agent' || content === 'timer' || content === 'drop' || content === 'clip' || content === 'cmd' || content === 'radio' || content === 'radar' || content === 'ignition'));
 
     // Jam menit masuk ke kunci lukisan pill, bukan ke signature isi: pill harus
     // mengganti angkanya sekali semenet, tapi card media tidak boleh tergambar
@@ -5548,6 +5662,7 @@ export class Island {
     this._notifRow.visible = card && content === 'notif';
     this._weatherRow.visible = card && content === 'weather';
     this._telemetryRow.visible = card && content === 'telemetry';
+    this._agentsRow.visible = card && content === 'agent';
     this._timerRow.visible = card && content === 'timer';
     this._dropRow.visible = card && content === 'drop';
     this._clipRow.visible = card && content === 'clip';
@@ -5572,6 +5687,8 @@ export class Island {
       this._fillWeather();
     else if (card && content === 'telemetry')
       this._fillTelemetry();
+    else if (card && content === 'agent')
+      this._fillAgents();
     else if (card && content === 'timer')
       this._fillTimer();
     else if (card && content === 'drop')
@@ -5831,10 +5948,47 @@ export class Island {
         continue;
       this._actBox.add_child(this._textButton(
         label, () => {
+          if (act.id && act.id.startsWith('approval-')) {
+            try {
+              const replyFile = Gio.File.new_for_path(`/tmp/island-${act.id}.reply`);
+              replyFile.replace_contents(a.id, null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+            } catch (_) {}
+          }
           if (this._liveActivityEngine)
             this._liveActivityEngine.dismiss(act.id);
           this._render();
         }, 'noir-island-btn--act'));
+    }
+  }
+
+  _fillAgents() {
+    if (!this._hermesBridge || !this._personaWidgets)
+      return;
+    const state = this._hermesBridge.getState();
+    const personas = state.personas || {};
+
+    for (const [id, w] of Object.entries(this._personaWidgets)) {
+      const p = personas[id];
+      if (!p) continue;
+
+      if (p.warning) {
+        w.dot.set_style('background-color: #ff9f0a;');
+        w.status.set_text(p.warning.includes('Conflict') ? 'Telegram Conflict' : 'Warning');
+        w.status.set_style('color: #ff9f0a;');
+      } else if (p.status === 'online') {
+        w.dot.set_style('background-color: #30d158;');
+        w.status.set_text(p.telegram === 'connected' ? 'Online · TG Active' : 'Online · Active');
+        w.status.set_style('color: #30d158;');
+      } else {
+        w.dot.set_style('background-color: #8e8e93;');
+        w.status.set_text('Offline');
+        w.status.set_style('color: #8e8e93;');
+      }
+    }
+
+    if (this._scheduleMonitor && this._schedLabel) {
+      const summary = this._scheduleMonitor.getSummary();
+      this._schedLabel.set_text(summary || 'No scheduled jobs upcoming');
     }
   }
 

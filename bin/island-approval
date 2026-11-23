@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""
+island-approval: One-click synchronous Allow/Deny approval wrapper for Antigravity CLI & MCP tools.
+Pushes an urgent approval Live Activity to Dynamic Island and awaits decision.
+Returns exit code 0 for Allow (Y), 1 for Deny (N) / timeout.
+"""
+
+import argparse
+import json
+import os
+import select
+import socket
+import sys
+import time
+
+SOCKET_PATH = "/tmp/dynamic-island.sock"
+
+def send_payload(payload):
+    if not os.path.exists(SOCKET_PATH):
+        return False
+    try:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.connect(SOCKET_PATH)
+        message = json.dumps(payload) + "\n"
+        sock.sendall(message.encode("utf-8"))
+        sock.close()
+        return True
+    except Exception:
+        return False
+
+def main():
+    parser = argparse.ArgumentParser(description="Dynamic Island One-Click Approval Helper")
+    parser.add_argument("--tool", required=True, help="Tool or command name awaiting approval")
+    parser.add_argument("--args", default="", help="Arguments preview")
+    parser.add_argument("--timeout", type=int, default=30, help="Approval timeout in seconds (default 30)")
+    args = parser.parse_args()
+
+    app_id = f"approval-{os.getpid()}"
+    reply_path = f"/tmp/island-{app_id}.reply"
+
+    if os.path.exists(reply_path):
+        try:
+            os.remove(reply_path)
+        except OSError:
+            pass
+
+    payload = {
+        "type": "activity",
+        "id": app_id,
+        "source": "antigravity",
+        "priority": "urgent",
+        "title": f"Approval: {args.tool}",
+        "subtitle": args.args[:80] if args.args else "Awaiting execution confirmation",
+        "status": "waiting_approval",
+        "actions": [
+            {"id": "allow", "label": "Allow (Y)", "style": "primary"},
+            {"id": "deny", "label": "Deny (N)", "style": "destructive"}
+        ],
+        "ttl": args.timeout
+    }
+
+    pushed = send_payload(payload)
+    if not pushed:
+        print(f"[Island Approval] Dynamic Island socket unavailable. Falling back to CLI prompt.", file=sys.stderr)
+
+    print(f"⚡ [Dynamic Island Approval Request]")
+    print(f"Tool:   {args.tool}")
+    if args.args:
+        print(f"Args:   {args.args}")
+    print(f"Action: Click Allow/Deny in Dynamic Island or press [Y/n] here (timeout: {args.timeout}s)...")
+
+    start_time = time.time()
+    try:
+        while time.time() - start_time < args.timeout:
+            # 1. Check if GUI island button was clicked
+            if os.path.exists(reply_path):
+                try:
+                    with open(reply_path, "r", encoding="utf-8") as f:
+                        decision = f.read().strip()
+                    os.remove(reply_path)
+                    if decision == "allow":
+                        print("✓ Approved via Dynamic Island")
+                        sys.exit(0)
+                    else:
+                        print("✕ Denied via Dynamic Island")
+                        sys.exit(1)
+                except Exception:
+                    pass
+
+            # 2. Check if user typed in terminal
+            if sys.stdin.isatty():
+                r, _, _ = select.select([sys.stdin], [], [], 0.1)
+                if r:
+                    char = sys.stdin.readline().strip().lower()
+                    # Dismiss island card
+                    send_payload({"type": "dismiss", "id": app_id})
+                    if char in ("y", "yes", ""):
+                        print("✓ Approved via CLI")
+                        sys.exit(0)
+                    else:
+                        print("✕ Denied via CLI")
+                        sys.exit(1)
+            else:
+                time.sleep(0.1)
+
+    except KeyboardInterrupt:
+        send_payload({"type": "dismiss", "id": app_id})
+        print("\n✕ Cancelled")
+        sys.exit(1)
+
+    # Timed out
+    send_payload({"type": "dismiss", "id": app_id})
+    print(f"✕ Approval timed out after {args.timeout}s")
+    sys.exit(1)
+
+if __name__ == "__main__":
+    main()

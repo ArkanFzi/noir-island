@@ -64,7 +64,7 @@ export class IpcServer {
     }
     if (this._service) {
       this._service.stop();
-      this._service.close(null);
+      this._service.close();
       this._service = null;
     }
     try {

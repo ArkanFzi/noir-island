@@ -1585,3 +1585,93 @@
   background-color: #da291c;
 }
 
+/* ==========================================================================
+   Hybrid Agentic Command Center (Phase 3)
+   ========================================================================== */
+.noir-island-dock-item--agent {
+  color: rgba(255, 255, 255, 0.50);
+}
+
+.noir-island-agents-card {
+  padding: 8px 12px;
+  spacing: 8px;
+}
+
+.noir-island-agents-grid {
+  spacing: 8px;
+}
+
+.noir-island-persona-pill {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.07);
+  spacing: 3px;
+}
+
+.noir-island-persona-pill:hover {
+  background-color: rgba(255, 255, 255, 0.11);
+}
+
+.noir-island-persona-header {
+  spacing: 6px;
+}
+
+.noir-island-persona-name {
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.noir-island-persona-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background-color: #30d158;
+}
+
+.noir-island-persona-role {
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  color: #8e8e93;
+}
+
+.noir-island-persona-status {
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #30d158;
+}
+
+.noir-island-schedule-bar {
+  padding: 6px 12px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.05);
+  spacing: 8px;
+  margin-top: 4px;
+}
+
+.noir-island-schedule-icon {
+  color: #8e8e93;
+}
+
+.noir-island-schedule-text {
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.noir-island-mcp-badge {
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, Inter, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background-color: rgba(191, 90, 242, 0.18);
+  color: #bf5af2;
+}
+
+
