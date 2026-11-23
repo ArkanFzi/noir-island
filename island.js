@@ -36,6 +36,11 @@ import { preset as vinylPreset } from './src/fx/presets/vinyl.js';
 import { preset as neuralPreset } from './src/fx/presets/neuralcore.js';
 import { preset as portalPreset } from './src/fx/presets/portal.js';
 import { preset as serverNodePreset } from './src/fx/presets/servernode.js';
+import { preset as chronoPreset } from './src/fx/presets/chronometer.js';
+import { preset as micPreset } from './src/fx/presets/miccapsule.js';
+import { preset as cardPreset } from './src/fx/presets/cardstack.js';
+import { preset as astPreset } from './src/fx/presets/astcube.js';
+import { preset as irisPreset } from './src/fx/presets/iris.js';
 
 const DBUS_IFACE = 'org.freedesktop.DBus';
 const DBUS_PATH = '/org/freedesktop/DBus';
@@ -3141,6 +3146,40 @@ export class Island {
     if (this._serverNodeSlot) {
       this._micro3d.mount('servernode', this._serverNodeSlot, 48, 48, serverNodePreset);
     }
+
+    // 6. Timer: 3D Titanium Chronometer Dial (48x48)
+    if (this._timerTile) {
+      let timerSpin = 0;
+      this._micro3d.mount('chronometer', this._timerTile, 48, 48, chronoPreset, (dt) => {
+        if (this._timerRunning)
+          timerSpin += dt * 1.0;
+        return { uSpin: timerSpin, uProgress: this._timerAccum > 0 ? 0.75 : 0.0 };
+      });
+    }
+
+    // 7. Voice / Mic: 3D Studio Condenser Capsule (48x48)
+    if (this._radioTile) {
+      this._micro3d.mount('miccapsule', this._radioTile, 48, 48, micPreset);
+    }
+
+    // 8. Clipboard History: 3D Isometric Glass Card Stack (48x48)
+    if (this._clipTile) {
+      this._micro3d.mount('cardstack', this._clipTile, 48, 48, cardPreset);
+    }
+
+    // 9. Terminal / Shell Watcher: 3D Wireframe AST Node Cube (48x48)
+    if (this._cmdTile) {
+      let astSpin = 0;
+      this._micro3d.mount('astcube', this._cmdTile, 48, 48, astPreset, (dt) => {
+        astSpin += dt * 0.8;
+        return { uSpin: astSpin, uActiveNode: (Math.sin(astSpin * 2.0) + 1.0) * 0.5, uSuccess: 1.0 };
+      });
+    }
+
+    // 10. Privacy & Ghost Mode: 3D Mechanical Carbon Iris Shutter (48x48)
+    if (this._igniteTile) {
+      this._micro3d.mount('iris', this._igniteTile, 48, 48, irisPreset);
+    }
   }
 
   _syncMicro3D() {
@@ -3154,6 +3193,11 @@ export class Island {
       this._micro3d.setSlotVisible('neuralcore', false);
       this._micro3d.setSlotVisible('portal', false);
       this._micro3d.setSlotVisible('servernode', false);
+      this._micro3d.setSlotVisible('chronometer', false);
+      this._micro3d.setSlotVisible('miccapsule', false);
+      this._micro3d.setSlotVisible('cardstack', false);
+      this._micro3d.setSlotVisible('astcube', false);
+      this._micro3d.setSlotVisible('iris', false);
       return;
     }
 
@@ -3163,6 +3207,11 @@ export class Island {
     this._micro3d.setSlotVisible('neuralcore', this._level === 'card' && !!this._agentsRow?.visible);
     this._micro3d.setSlotVisible('portal', this._level === 'card' && !!this._dropRow?.visible);
     this._micro3d.setSlotVisible('servernode', this._level === 'card' && !!this._telemetryRow?.visible && !!this._pwTowerPanel?.visible);
+    this._micro3d.setSlotVisible('chronometer', this._level === 'card' && !!this._timerRow?.visible);
+    this._micro3d.setSlotVisible('miccapsule', this._level === 'card' && !!this._radioRow?.visible);
+    this._micro3d.setSlotVisible('cardstack', this._level === 'card' && !!this._clipRow?.visible);
+    this._micro3d.setSlotVisible('astcube', this._level === 'card' && !!this._cmdRow?.visible);
+    this._micro3d.setSlotVisible('iris', this._level === 'card' && !!this._ignitionRow?.visible);
 
     // Update dynamic params for active objects
     if (this._dropRow?.visible) {
@@ -3175,6 +3224,21 @@ export class Island {
         uLoad: (this._cpuUsage || 0) / 100,
         uTemp: this._cpuTemp || 45,
         uPulse: 0.6,
+      });
+    }
+
+    if (this._radioRow?.visible) {
+      const isMuted = this._mixer?.get_default_source()?.get_is_muted() ? 1.0 : 0.0;
+      this._micro3d.updateParams('miccapsule', {
+        uMicLevel: this._micOn ? 0.75 : 0.0,
+        uMuted: isMuted,
+      });
+    }
+
+    if (this._ignitionRow?.visible) {
+      this._micro3d.updateParams('iris', {
+        uClosed: 0.2,
+        uGhostMode: this._ghostMode?.isActive() ? 1.0 : 0.0,
       });
     }
   }
