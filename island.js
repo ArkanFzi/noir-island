@@ -376,6 +376,7 @@ export class Island {
     this._ambientNilai = '';
     this._providerList = null;
     this._micOn = false;
+    this._micOffAt = 0;
     this._micLabel = '';
     this._mixer = null;
     // Peta agenda ikut dibuang saat disable(): id event bertahan lintasan
@@ -716,6 +717,7 @@ export class Island {
       this._mixer = null;
     }
     this._micOn = false;
+    this._micOffAt = 0;
 
     // Proxy agenda dilepas lewat jalur yang sama dengan player MPRIS: sinyal
     // terpasang lewat _on() (sudah diputus di atas), objeknya lewat
@@ -4358,8 +4360,13 @@ export class Island {
       const bangun = this._awake();
       if (this._cardOpen && bangun)
         return 'card';
+      if (this._hoverOn)
+        return 'pill';
+      if (this._privacy() && bangun)
+        return 'pill';
+      return null;
     }
-    return this._hoverOn || this._privacy() ? 'pill' : null;
+    return this._hoverOn ? 'pill' : null;
   }
 
   // Ada aksi baru = island boleh menempel lagi `idle-hide-ms`. Hitung mundurnya
@@ -4386,8 +4393,9 @@ export class Island {
       return true;
     if (this._fullscreen)
       return this._decideState(player) === 'notif';
+    const bangun = this._awake();
     return this._decideState(player) !== 'idle' || this._pending.length > 0 ||
-      this._hoverOn || this._privacy();
+      this._hoverOn || (this._privacy() && bangun);
   }
 
   // Mundur ke dalam panel: tinggi menyusut ke 0 sambil seluruh card memudar,
@@ -5483,8 +5491,13 @@ export class Island {
   _syncMic() {
     const s = this._recorder();
     const sebelum = this._micOn;
-    if (s && !sebelum)
-      this._wake();
+    const now = monoMs();
+    if (!s && sebelum) {
+      this._micOffAt = now;
+    } else if (s && !sebelum) {
+      if (!this._micOffAt || (now - this._micOffAt > 3000))
+        this._wake();
+    }
     this._micOn = !!s;
     // Label dihitung di sini, bukan di dalam nilai(): _render() berjalan tiap
     // 500 dtk, dan memindai daftar stream setiap kali artinya membayar kembali
