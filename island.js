@@ -940,10 +940,15 @@ export class Island {
     this._pillRow.connect('clicked', () => this._expand());
     const pill = new St.BoxLayout({style_class: 'noir-island-pad'});
     this._pillRow.set_child(pill);
+    this._dotBox = new St.Bin({
+      y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.CENTER,
+    });
     this._dot = new St.Widget({
       style_class: 'noir-island-dot',
       y_align: Clutter.ActorAlign.CENTER,
     });
+    this._dotBox.set_child(this._dot);
     this._pillKicker = new St.Label({
       // Bukan .noir-island-kicker: yang itu label sekunder 9 px/0.40 milik kicker
       // kartu. Di pill slot ini diisi jam, yang mulai peek/card menggantikan jam
@@ -992,7 +997,7 @@ export class Island {
       this._eqBars.push(bar);
       this._pillEq.add_child(bar);
     }
-    pill.add_child(this._dot);
+    pill.add_child(this._dotBox);
     pill.add_child(this._pillLogoBox);
     pill.add_child(this._hairline());
     pill.add_child(this._pillText);
@@ -3111,9 +3116,9 @@ export class Island {
       return;
 
     // 1. Compact Pill: 6px Luminous Breathing Dot
-    if (this._pillLogoBox) {
-      this._dotInstrument = new LuminousDot({ size: 18, dotRadius: 3 });
-      this._pillLogoBox.add_child(this._dotInstrument.actor);
+    if (this._dotBox) {
+      this._dotInstrument = new LuminousDot({ size: 14, dotRadius: 3 });
+      this._dotBox.set_child(this._dotInstrument.actor);
       this._kinetic2d.register('dot', this._dotInstrument);
     }
 
