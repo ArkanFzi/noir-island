@@ -72,7 +72,10 @@ export class HairlineSparkline {
   _paint() {
     const cr = this._area.get_context();
     const pts = this._points;
-    if (pts.length < 2) return;
+    if (pts.length < 2) {
+      cr.$dispose();
+      return;
+    }
 
     const min = this._minVal !== null ? this._minVal : Math.min(...pts);
     const max = this._maxVal !== null ? this._maxVal : Math.max(...pts);
@@ -119,6 +122,8 @@ export class HairlineSparkline {
     cr.arc(tipX, tipY, 2.0, 0, Math.PI * 2);
     cr.setSourceRGBA(1.0, 1.0, 1.0, 1.0);
     cr.fill();
+
+    cr.$dispose();
   }
 
   destroy() {

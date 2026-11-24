@@ -44,6 +44,7 @@ export class AmbientBleed {
     cr.arc(cx, cy, this._radius, 0, Math.PI * 2);
     cr.setSource(pat);
     cr.fill();
+    cr.$dispose();
   }
 
   destroy() {

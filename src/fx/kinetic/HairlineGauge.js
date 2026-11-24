@@ -107,6 +107,8 @@ export class HairlineGauge {
         cr.stroke();
       }
     }
+
+    cr.$dispose();
   }
 
   destroy() {

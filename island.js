@@ -30,17 +30,16 @@ import { PitWallManager } from './src/telemetry/PitWallManager.js';
 import { DropletManager } from './src/droplets/DropletManager.js';
 import { Teleprompter } from './src/camera/Teleprompter.js';
 import { CameraMirror } from './src/camera/CameraMirror.js';
-import { Micro3DManager } from './src/fx/Micro3DManager.js';
-import { preset as orbPreset } from './src/fx/presets/orb.js';
-import { preset as vinylPreset } from './src/fx/presets/vinyl.js';
-import { preset as neuralPreset } from './src/fx/presets/neuralcore.js';
-import { preset as portalPreset } from './src/fx/presets/portal.js';
-import { preset as serverNodePreset } from './src/fx/presets/servernode.js';
-import { preset as chronoPreset } from './src/fx/presets/chronometer.js';
-import { preset as micPreset } from './src/fx/presets/miccapsule.js';
-import { preset as cardPreset } from './src/fx/presets/cardstack.js';
-import { preset as astPreset } from './src/fx/presets/astcube.js';
-import { preset as irisPreset } from './src/fx/presets/iris.js';
+import { Kinetic2DManager } from './src/fx/Kinetic2DManager.js';
+import { LuminousDot } from './src/fx/kinetic/LuminousDot.js';
+import { SpringEqualizer } from './src/fx/kinetic/SpringEqualizer.js';
+import { PersonaPulse } from './src/fx/kinetic/PersonaPulse.js';
+import { ConcentricTarget } from './src/fx/kinetic/ConcentricTarget.js';
+import { HeartbeatLine } from './src/fx/kinetic/HeartbeatLine.js';
+import { ChronoRing } from './src/fx/kinetic/ChronoRing.js';
+import { OscilloscopeTape } from './src/fx/kinetic/OscilloscopeTape.js';
+import { LaserBeam } from './src/fx/kinetic/LaserBeam.js';
+import { RollingNumber } from './src/fx/kinetic/RollingNumber.js';
 
 const DBUS_IFACE = 'org.freedesktop.DBus';
 const DBUS_PATH = '/org/freedesktop/DBus';
@@ -266,17 +265,17 @@ const CARD_W = {
 const CARD_H = {
   media: 257,
   notif: NOTIF_H,
-  weather: 196,
-  telemetry: 236,
-  agent: 236,
-  timer: 216,
-  drop: 236,
-  clip: 216,
-  cmd: 216,
-  radio: 216,
-  radar: 216,
-  ignition: 216,
-  bento: 216,
+  weather: 216,
+  telemetry: 246,
+  agent: 246,
+  timer: 236,
+  drop: 264,
+  clip: 236,
+  cmd: 236,
+  radio: 236,
+  radar: 236,
+  ignition: 236,
+  bento: 236,
 };
 
 const LEVEL_W = {
@@ -588,7 +587,7 @@ export class Island {
     this._startTray();
     this._startMpris();
     this._startMic();
-    this._startVolume();
+    // Volume OSD bypass: volume is handled exclusively by native GNOME Shell OSD
     this._startBrightness();
     this._startDnd();
     this._startAgenda();
@@ -605,8 +604,8 @@ export class Island {
     this._dropletManager = new DropletManager(() => this._fillDrop());
     this._teleprompter = new Teleprompter(() => this._renderPrompter());
     this._cameraMirror = new CameraMirror(() => this._renderCamera());
-    this._micro3d = new Micro3DManager(() => this._opt);
-    this._initMicro3D();
+    this._kinetic2d = new Kinetic2DManager();
+    this._initKinetic2D();
     this._fullscreen = !!Main.layoutManager.primaryMonitor?.inFullscreen;
     log(`noir-island: fullscreen ${this._fullscreen ? 'on' : 'off'}`);
     this._tickId = GLib.timeout_add(GLib.PRIORITY_LOW, TICK_MS, () => {
@@ -812,9 +811,9 @@ export class Island {
       this._cameraMirror.destroy();
       this._cameraMirror = null;
     }
-    if (this._micro3d) {
-      this._micro3d.destroy();
-      this._micro3d = null;
+    if (this._kinetic2d) {
+      this._kinetic2d.destroy();
+      this._kinetic2d = null;
     }
     // Efek 3D dibongkar SEBELUM island. Island adalah induk dari widget ban,
     // strip, dan Cavallino, jadi kalau island di-destroy lebih dulu, stage 3D
@@ -3088,7 +3087,7 @@ export class Island {
     this._syncTacho();
     this._syncDrs();
     this._syncGantry();
-    this._syncMicro3D();
+    this._syncKinetic2D();
 
     if (!this._fx)
       return;
@@ -3103,143 +3102,113 @@ export class Island {
     this._syncLogo();
   }
 
-  _initMicro3D() {
-    if (!this._micro3d)
+  _initKinetic2D() {
+    if (!this._kinetic2d)
       return;
 
-    // 1. Compact Pill: Ferrofluid / Mercury Orb (22x22)
+    // 1. Compact Pill: 6px Luminous Breathing Dot
     if (this._pillLogoBox) {
-      this._micro3d.mount('orb', this._pillLogoBox, 22, 22, orbPreset);
+      this._dotInstrument = new LuminousDot({ size: 18, dotRadius: 3 });
+      this._pillLogoBox.add_child(this._dotInstrument.actor);
+      this._kinetic2d.register('dot', this._dotInstrument);
     }
 
-    // 2. Media Tab: 3D Smoked Glass Vinyl Disc (56x56)
+    // 2. Media Tab: 5-Bar Spring Equalizer
     if (this._vinylSlot) {
-      let vinylSpin = 0;
-      this._micro3d.mount('vinyl', this._vinylSlot, 56, 56, vinylPreset, (dt) => {
-        const p = this._pick();
-        const playing = p?.status === 'Playing';
-        if (playing)
-          vinylSpin += dt * 3.5;
-        return { uSpin: vinylSpin, uBass: playing ? 0.6 : 0.0 };
-      });
+      this._springEq = new SpringEqualizer({ width: 48, height: 28 });
+      this._vinylSlot.add_child(this._springEq.actor);
+      this._kinetic2d.register('equalizer', this._springEq);
     }
 
-    // 3. AI Agent Command: 3D Glass Tesseract / Neural Core (48x48)
+    // 3. AI Agent Command: 3-Ring Concentric Persona Pulse
     if (this._neuralSlot) {
-      let orbitSpin = 0;
-      this._micro3d.mount('neuralcore', this._neuralSlot, 48, 48, neuralPreset, (dt) => {
-        orbitSpin += dt * 1.5;
-        const personas = this._hermesBridge?.getState()?.personas || {};
-        let personaId = 0.0; // Jarvis
-        if (personas.friday?.active) personaId = 1.0;
-        else if (personas.rahela?.active) personaId = 2.0;
-        return { uOrbitSpin: orbitSpin, uPersona: personaId, uPulse: 0.5 };
-      });
+      this._personaPulse = new PersonaPulse({ size: 48 });
+      this._neuralSlot.add_child(this._personaPulse.actor);
+      this._kinetic2d.register('persona', this._personaPulse);
     }
 
-    // 4. Rosso Notch Drop: 3D Frosted Glass Tray / Gravity Portal (48x48)
+    // 4. Rosso Notch Drop: Magnetic Concentric Target Ring
     if (this._portalSlot) {
-      this._micro3d.mount('portal', this._portalSlot, 48, 48, portalPreset);
+      this._concentricTarget = new ConcentricTarget({ size: 48 });
+      this._portalSlot.add_child(this._concentricTarget.actor);
+      this._kinetic2d.register('target', this._concentricTarget);
     }
 
-    // 5. Pit-Wall Telemetry: 3D Dark Silicon Server Node (48x48)
+    // 5. Pit-Wall Telemetry: EKG Heartbeat Pulse Line
     if (this._serverNodeSlot) {
-      this._micro3d.mount('servernode', this._serverNodeSlot, 48, 48, serverNodePreset);
+      this._heartbeatLine = new HeartbeatLine({ width: 110, height: 28 });
+      this._serverNodeSlot.add_child(this._heartbeatLine.actor);
+      this._kinetic2d.register('heartbeat', this._heartbeatLine);
     }
 
-    // 6. Timer: 3D Titanium Chronometer Dial (48x48)
+    // 6. Timer: 60-Tick Chronograph Ring
     if (this._timerTile) {
-      let timerSpin = 0;
-      this._micro3d.mount('chronometer', this._timerTile, 48, 48, chronoPreset, (dt) => {
-        if (this._timerRunning)
-          timerSpin += dt * 1.0;
-        return { uSpin: timerSpin, uProgress: this._timerAccum > 0 ? 0.75 : 0.0 };
-      });
+      this._chronoRing = new ChronoRing({ size: 48 });
+      this._timerTile.add_child(this._chronoRing.actor);
+      this._kinetic2d.register('chrono', this._chronoRing);
     }
 
-    // 7. Voice / Mic: 3D Studio Condenser Capsule (48x48)
+    // 7. Voice / Mic: Apple Voice Memos Oscilloscope Tape
     if (this._radioTile) {
-      this._micro3d.mount('miccapsule', this._radioTile, 48, 48, micPreset);
+      this._oscilloTape = new OscilloscopeTape({ width: 48, height: 28 });
+      this._radioTile.add_child(this._oscilloTape.actor);
+      this._kinetic2d.register('oscillo', this._oscilloTape);
     }
 
-    // 8. Clipboard History: 3D Isometric Glass Card Stack (48x48)
-    if (this._clipTile) {
-      this._micro3d.mount('cardstack', this._clipTile, 48, 48, cardPreset);
-    }
-
-    // 9. Terminal / Shell Watcher: 3D Wireframe AST Node Cube (48x48)
+    // 8. Terminal / Shell Watcher: 2px Indeterminate Laser Beam
     if (this._cmdTile) {
-      let astSpin = 0;
-      this._micro3d.mount('astcube', this._cmdTile, 48, 48, astPreset, (dt) => {
-        astSpin += dt * 0.8;
-        return { uSpin: astSpin, uActiveNode: (Math.sin(astSpin * 2.0) + 1.0) * 0.5, uSuccess: 1.0 };
-      });
-    }
-
-    // 10. Privacy & Ghost Mode: 3D Mechanical Carbon Iris Shutter (48x48)
-    if (this._igniteTile) {
-      this._micro3d.mount('iris', this._igniteTile, 48, 48, irisPreset);
+      this._laserBeam = new LaserBeam({ width: 48, height: 4 });
+      this._cmdTile.add_child(this._laserBeam.actor);
+      this._kinetic2d.register('laser', this._laserBeam);
     }
   }
 
-  _syncMicro3D() {
-    if (!this._micro3d)
+  _syncKinetic2D() {
+    if (!this._kinetic2d)
       return;
 
     const opt = this._opt;
     if (opt.fxMode === 'off' || this._stowed || this._fullscreen) {
-      this._micro3d.setSlotVisible('orb', false);
-      this._micro3d.setSlotVisible('vinyl', false);
-      this._micro3d.setSlotVisible('neuralcore', false);
-      this._micro3d.setSlotVisible('portal', false);
-      this._micro3d.setSlotVisible('servernode', false);
-      this._micro3d.setSlotVisible('chronometer', false);
-      this._micro3d.setSlotVisible('miccapsule', false);
-      this._micro3d.setSlotVisible('cardstack', false);
-      this._micro3d.setSlotVisible('astcube', false);
-      this._micro3d.setSlotVisible('iris', false);
+      this._kinetic2d.pauseAll();
       return;
     }
 
-    // Zero-Idle-GPU: Only active tab runs 3D!
-    this._micro3d.setSlotVisible('orb', this._level === 'pill');
-    this._micro3d.setSlotVisible('vinyl', this._level === 'card' && !!this._mediaRow?.visible);
-    this._micro3d.setSlotVisible('neuralcore', this._level === 'card' && !!this._agentsRow?.visible);
-    this._micro3d.setSlotVisible('portal', this._level === 'card' && !!this._dropRow?.visible);
-    this._micro3d.setSlotVisible('servernode', this._level === 'card' && !!this._telemetryRow?.visible && !!this._pwTowerPanel?.visible);
-    this._micro3d.setSlotVisible('chronometer', this._level === 'card' && !!this._timerRow?.visible);
-    this._micro3d.setSlotVisible('miccapsule', this._level === 'card' && !!this._radioRow?.visible);
-    this._micro3d.setSlotVisible('cardstack', this._level === 'card' && !!this._clipRow?.visible);
-    this._micro3d.setSlotVisible('astcube', this._level === 'card' && !!this._cmdRow?.visible);
-    this._micro3d.setSlotVisible('iris', this._level === 'card' && !!this._ignitionRow?.visible);
+    this._kinetic2d.resumeAll();
 
-    // Update dynamic params for active objects
-    if (this._dropRow?.visible) {
+    // Media Equalizer
+    if (this._springEq) {
+      const p = this._pick();
+      const playing = p?.status === 'Playing';
+      this._springEq.setPlaying(playing && this._level === 'card' && !!this._mediaRow?.visible);
+    }
+
+    // Persona Pulse
+    if (this._personaPulse) {
+      const personas = this._hermesBridge?.getState()?.personas || {};
+      let personaName = 'jarvis';
+      if (personas.friday?.active) personaName = 'friday';
+      else if (personas.rahela?.active) personaName = 'rahela';
+      this._personaPulse.setPersona(personaName);
+
+      const approvalPending = this._liveActivityEngine?.getAll()?.some(a => a.status === 'waiting_approval');
+      this._personaPulse.setState(approvalPending ? 'awaiting_approval' : 'idle');
+    }
+
+    // Rosso Notch Drop Concentric Target
+    if (this._concentricTarget) {
       const hasFiles = this._droppedFiles && this._droppedFiles.length > 0;
-      this._micro3d.updateParams('portal', { uHover: hasFiles ? 0.8 : 0.0, uPulse: 0.4 });
+      this._concentricTarget.setHover(hasFiles);
     }
 
-    if (this._telemetryRow?.visible) {
-      this._micro3d.updateParams('servernode', {
-        uLoad: (this._cpuUsage || 0) / 100,
-        uTemp: this._cpuTemp || 45,
-        uPulse: 0.6,
-      });
+    // Timer Chrono Ring
+    if (this._chronoRing) {
+      const elapsedSec = (monoMs() - (this._timerStart || monoMs())) / 1000;
+      this._chronoRing.setSeconds(this._timerRunning ? elapsedSec : 0);
     }
 
-    if (this._radioRow?.visible) {
-      const isMuted = this._mixer?.get_default_source()?.get_is_muted() ? 1.0 : 0.0;
-      this._micro3d.updateParams('miccapsule', {
-        uMicLevel: this._micOn ? 0.75 : 0.0,
-        uMuted: isMuted,
-      });
-    }
-
-    if (this._ignitionRow?.visible) {
-      this._micro3d.updateParams('iris', {
-        uClosed: 0.2,
-        uGhostMode: this._ghostMode?.isEnabled() ? 1.0 : 0.0,
-      });
+    // Voice Oscilloscope Tape
+    if (this._oscilloTape) {
+      this._oscilloTape.setRecording(this._micOn && this._level === 'card' && !!this._radioRow?.visible);
     }
   }
 
@@ -4336,9 +4305,9 @@ export class Island {
     if (targetRow) {
       const [, naturalH] = targetRow.get_preferred_height(this._capFor(level, content));
       if (naturalH > 0) {
-        const tabsH = (this._pillTabs && content !== 'notif') ? 34 : 0;
-        const baseH = CARD_H[content] || 176;
-        return Math.max(baseH, Math.round(naturalH + tabsH + DOCK_PAD_B + 10));
+        const tabsH = (this._pillTabs && content !== 'notif') ? 48 : 0;
+        const baseH = CARD_H[content] || 236;
+        return Math.max(baseH, Math.round(naturalH + tabsH + DOCK_PAD_B + 12));
       }
     }
     const val = CARD_H[content];
@@ -4909,87 +4878,17 @@ export class Island {
   }
 
   _startVolume() {
-    if (!this._mixer)
-      return;
-    this._sinkSignals = [];
-    try {
-      this._on(this._mixer, 'output-volume-changed', () => this._onVolumeChanged());
-    } catch (_) {}
-    this._on(this._mixer, 'state-changed', (m, state) => {
-      if (state === Gvc.MixerControlState.READY)
-        this._bindDefaultSink();
-    });
-    this._on(this._mixer, 'default-sink-changed', () => {
-      this._bindDefaultSink();
-    });
-    this._on(this._mixer, 'active-output-update', () => {
-      this._bindDefaultSink();
-    });
-    if (this._mixer.get_state() === Gvc.MixerControlState.READY)
-      this._bindDefaultSink();
+    // Volume OSD bypass: Volume changes are left to GNOME Shell's native default OSD
+    return;
   }
 
   _bindDefaultSink() {
-    if (!this._mixer || this._dead)
-      return;
-    const newSink = this._mixer.get_default_sink();
-    if (this._defSink === newSink)
-      return;
-    if (this._defSink && this._sinkSignals) {
-      for (const id of this._sinkSignals) {
-        try { this._defSink.disconnect(id); } catch (_) {}
-      }
-    }
-    this._sinkSignals = [];
-    this._defSink = newSink;
-    if (!newSink)
-      return;
-
-    this._lastSinkVol = newSink.get_volume();
-    this._lastSinkMuted = newSink.get_is_muted();
-
-    this._sinkSignals.push(newSink.connect('notify::volume', () => {
-      this._onVolumeChanged();
-    }));
-    this._sinkSignals.push(newSink.connect('notify::is-muted', () => {
-      this._onVolumeChanged();
-    }));
+    return;
   }
 
   _onVolumeChanged() {
-    if (!this._defSink || !this._mixer || this._dead)
-      return;
-    const vol = this._defSink.get_volume();
-    const muted = this._defSink.get_is_muted();
-    if (vol === this._lastSinkVol && muted === this._lastSinkMuted)
-      return;
-    this._lastSinkVol = vol;
-    this._lastSinkMuted = muted;
-
-    if (this._volDebounceId) {
-      GLib.source_remove(this._volDebounceId);
-      this._volDebounceId = 0;
-    }
-    this._volDebounceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
-      this._volDebounceId = 0;
-      if (this._dead || !this._defSink || !this._mixer)
-        return GLib.SOURCE_REMOVE;
-      const curVol = this._defSink.get_volume();
-      const isMuted = this._defSink.get_is_muted();
-      const maxNorm = this._mixer.get_vol_max_norm() || 65536;
-      const pct = isMuted ? 0 : Math.min(100, Math.max(0, Math.round((curVol / maxNorm) * 100)));
-      let icon = 'audio-volume-muted-symbolic';
-      if (!isMuted && pct > 0) {
-        if (pct < 33)
-          icon = 'audio-volume-low-symbolic';
-        else if (pct < 67)
-          icon = 'audio-volume-medium-symbolic';
-        else
-          icon = 'audio-volume-high-symbolic';
-      }
-      this._showHud('volume', pct, icon, 100);
-      return GLib.SOURCE_REMOVE;
-    });
+    // Volume OSD bypass: No dynamic island HUD takeover
+    return;
   }
 
   _startBrightness() {
