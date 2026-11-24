@@ -96,6 +96,10 @@ export class LiveActivityEngine {
     return this._active;
   }
 
+  getAll() {
+    return Array.from(this._activities.values());
+  }
+
   destroy() {
     for (const timerId of this._timers.values()) {
       GLib.source_remove(timerId);

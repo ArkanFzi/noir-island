@@ -2768,6 +2768,10 @@ export class Island {
     this._navDir = a >= 0 && b >= 0 && b < a ? -1 : 1;
     this._cardMode = id;
     this._cardOpen = true;
+    if (id === 'media') {
+      const p = this._pick();
+      if (p) this._samplePosition(p);
+    }
     this._playSfx('click');
     this._wake();
     this._render();
@@ -3190,7 +3194,8 @@ export class Island {
       else if (personas.rahela?.active) personaName = 'rahela';
       this._personaPulse.setPersona(personaName);
 
-      const approvalPending = this._liveActivityEngine?.getAll()?.some(a => a.status === 'waiting_approval');
+      const approvalPending = this._liveActivityEngine?.getActive?.()?.status === 'waiting_approval' ||
+        (typeof this._liveActivityEngine?.getAll === 'function' && this._liveActivityEngine.getAll().some(a => a.status === 'waiting_approval'));
       this._personaPulse.setState(approvalPending ? 'awaiting_approval' : 'idle');
     }
 
@@ -7598,6 +7603,22 @@ export class Island {
       this._applyProps(entry, this._dict(changed));
       this._render();
     });
+    proxy.connect('g-signal', (p, sender, member, params) => {
+      if (member === 'Seeked') {
+        let pos = null;
+        try {
+          pos = this._val(params.get_child_value(0));
+        } catch (_) {}
+        if (typeof pos === 'number' && isFinite(pos) && pos >= 0) {
+          entry.pos = pos / 1e6;
+          entry.posAt = monoMs();
+          if ((this._state === 'media' || this._cardMode === 'media') && this._pick() === entry && this._island)
+            this._updateProgress(entry);
+        } else {
+          this._samplePosition(entry);
+        }
+      }
+    });
     this._readAll(name);
   }
 
@@ -7643,9 +7664,13 @@ export class Island {
   // menahan antrean bila player lambat, dan jalur async supaya satu tick tidak
   // pernah memblokir loop shell.
   _samplePosition(entry) {
-    if (!entry || entry.posQuery)
+    if (!entry)
+      return;
+    const now = monoMs();
+    if (entry.posQuery && (now - (entry.posQueryAt || 0)) < 1500)
       return;
     entry.posQuery = true;
+    entry.posQueryAt = now;
     Gio.DBus.session.call(entry.name, MPRIS_PATH, PROPS_IFACE, 'Get',
       new GLib.Variant('(ss)', [PLAYER_IFACE, 'Position']),
       new GLib.VariantType('(v)'), Gio.DBusCallFlags.NONE, DBUS_TIMEOUT_MS,
@@ -7661,7 +7686,7 @@ export class Island {
           return;
         entry.pos = pos / 1e6;
         entry.posAt = monoMs();
-        if (this._state === 'media' && this._pick() === entry && this._island)
+        if ((this._state === 'media' || this._cardMode === 'media') && this._pick() === entry && this._island)
           this._updateProgress(entry);
       });
   }
@@ -7693,8 +7718,17 @@ export class Island {
       entry.canPrev = this._val(props.CanGoPrevious) !== false;
     if (props.CanSeek !== undefined)
       entry.canSeek = this._val(props.CanSeek) !== false;
-    if (props.Metadata !== undefined)
+    if (props.Metadata !== undefined) {
+      const oldKey = entry.meta ? `${entry.meta.title}|${entry.meta.artist}` : null;
       entry.meta = this._parseMeta(this._val(props.Metadata));
+      const newKey = entry.meta ? `${entry.meta.title}|${entry.meta.artist}` : null;
+      if (oldKey !== newKey) {
+        entry.pos = 0;
+        entry.posAt = monoMs();
+        entry.posQuery = false;
+        this._samplePosition(entry);
+      }
+    }
     entry.seen = monoMs();
   }
 
@@ -8186,7 +8220,7 @@ export class Island {
         this._surface();
         this._render();
       }
-    } else if (this._state === 'media') {
+    } else if (this._state === 'media' || (this._cardOpen && this._cardMode === 'media')) {
       const player = this._pick();
       if (player) {
         if (player.status === 'Playing')
