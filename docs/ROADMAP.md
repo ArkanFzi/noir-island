@@ -10,7 +10,12 @@ Nomor merujuk ke tabel temuan di `docs/ARCHITECTURE.md` §14.
       dengan repo, lalu hapus ketergantungan pada folder `builds/`. Tambahkan
       pemeriksaan di `install.sh`: kalau `CURRENT` ada dan menunjuk build lain,
       cetak peringatan bahwa kode yang berjalan bukan kode terpasang.
-- [x] **#6 Drop Zone.** Implementasi drag-and-drop shelf selesai (St drop target di actor island, staging shelf, preview ikon/ukuran, aksi buka/salin/hapus, dan notifikasi peek).
+- [x] **#6 Drop Zone.** Implementasi drag-and-drop **Dual-Zone Shelf** selesai (St drop target, staging shelf, WebP/VectorDB/Summary droplets, preview ikon/ukuran, aksi buka/salin/hapus, dan notifikasi peek).
+- [x] **Apple HIG Visual Contract.** Borderless dark glass, tipografi Title Case, dan pemisahan dot indikator dari kotak jam.
+- [x] **Kinetic 2D & Micro3D Engine.** `Kinetic2DManager` (4 primitif), `Micro3DManager` + Apple 3D lighting rig + Wave 1 & Wave 2 presets (`zero-idle-gpu`).
+- [x] **Camera Mirror & Teleprompter.** Quick squircle camera mirror dan teleprompter di area notch.
+- [x] **Hermes Agents Bridge & Pit-Wall Dual Mode.** Kartu Agents Bento, approval CLI, serta integrasi Telemetry Control Tower + OpenF1.
+- [x] **MPRIS Seeked & Auto-Hide Stabilization.** Penanganan sinyal `Seeked`, timeout guard `posQuery`, dan gating indikator privasi mikrofon terhadap state *awake*.
 - [ ] **#7 Banner takeover.** Tambah kunci `take-over-banners` (default `true`).
       Kalau mati, island tetap menampilkan notifikasi tetapi `bannerBlocked`
       tidak pernah disentuh. Wajib untuk siapa pun yang pernah kehilangan banner

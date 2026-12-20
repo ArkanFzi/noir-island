@@ -1,27 +1,37 @@
 # Noir Island
 
-Dynamic island untuk GNOME Shell 46 — pil now-playing, kartu notifikasi, dan
-sepuluh mode F1 di tengah atas layar. Dibangun untuk Ubuntu 24.04 (Wayland)
-dan tidak bergantung pada tema, dock, atau extension lain.
+![Visibility](https://img.shields.io/badge/Visibility-Public-success?style=flat-square)
+![Platform](https://img.shields.io/badge/GNOME%20Shell-46-blue?style=flat-square)
+![Session](https://img.shields.io/badge/Wayland-Ubuntu%2024.04-orange?style=flat-square)
+![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
 
-![Dynamic Island media card dengan lirik tersinkron dan rev-light](docs/gambar/island-media.png)
+Dynamic Island untuk **GNOME Shell 46 (Ubuntu 24.04 / Wayland)** — pil *now-playing*, kartu notifikasi, estetika **Apple HIG borderless dark glass**, animasi **Kinetic 2D & Micro3D**, dan 10 mode interaktif di tengah atas layar. Berdiri sendiri tanpa ketergantungan pada tema, dock, atau extension lain.
 
-![Dynamic Island telemetry dengan 4-tire heatmap, G-Force, dan Manettino](docs/gambar/island-telemetry.png)
+## Tampilan
 
-## Isi
+| Media Card & Lirik Tersinkron | Telemetry & 4-Tire Heatmap |
+|---|---|
+| ![Dynamic Island media card dengan lirik tersinkron dan rev-light](docs/gambar/island-media.png) | ![Dynamic Island telemetry dengan 4-tire heatmap, G-Force, dan Manettino](docs/gambar/island-telemetry.png) |
 
-- **Pil now-playing** dari MPRIS: judul, equalizer, badge antrean, jam + nomor
-  workspace. Trek yang dijeda tetap bisa di-Play karena island adalah remote.
-- **Kartu notifikasi** yang menggantikan banner shell: ikon sumber, judul, isi,
-  tombol aksi kiriman aplikasi (`Show in Files`), Tutup/Buka, dan masa tampil
-  yang diperpanjang selama pointer di atas kartu.
-- **Lirik tersinkron** dari [lrclib.net](https://lrclib.net) di strip selebar
-  kartu, di-cache per trek selama sesi.
-- **10 mode Manettino**, diganti dengan klik atau scroll: Media, Telemetry,
-  Timer, Radar, Drop, Clipboard, Command, Radio, Ignition, Weather.
-- **Horizon Rail**: garis rosso 2 px di kiri-kanan island yang berdenyut
-  mengikuti posisi putar.
-- **Tidur otomatis**, tidak naik saat fullscreen, dan menghormati DND.
+| Telemetry 3D | Intro F1 | Transisi Wipe |
+|---|---|---|
+| ![Telemetry 3D](docs/gambar/island-telemetry-3d.png) | ![Intro F1](docs/gambar/island-intro-f1.png) | ![Transisi Wipe](docs/gambar/island-transisi-wipe.png) |
+
+## Fitur Utama
+
+- **Apple HIG Visual Contract**: permukaan *borderless dark glass*, tipografi Title Case, dot indikator terpisah dari kotak jam agar bebas overlap.
+- **Pil Now-Playing (MPRIS)**: judul, equalizer, badge antrean, dukungan sinyal **`Seeked`**, reset posisi saat ganti trek, dan guard timeout `posQuery`.
+- **Kartu Notifikasi & Auto-Hide**: menggantikan banner shell dengan ikon sumber, judul, isi, tombol aksi aplikasi, hover extend, serta gating indikator privasi mikrofon terhadap state *awake* agar auto-hide/unhide pulih bersih.
+- **Lirik Tersinkron**: dari [lrclib.net](https://lrclib.net) di strip selebar kartu, di-cache per trek selama sesi.
+- **Kinetic 2D & Micro3D Engine**:
+  - 4 primitif inti `Kinetic2DManager` untuk micro-interaksi 2D halus.
+  - `Micro3DManager` + Apple 3D lighting rig + Wave 1 (hero) & Wave 2 (utility) preset 3D dengan sinkronisasi tab **`zero-idle-gpu`**.
+- **Notch Teleprompter & Camera Mirror**: mode teleprompter di area notch + pratinjau kamera squircle cepat.
+- **Dual-Zone Shelf (Drop Zone)**: drag-and-drop staging shelf dengan dukungan WebP, VectorDB, dan *summary agentic droplets*.
+- **Pit-Wall Dual Mode (Telemetry)**: mendukung mode hybrid Control Tower dan OpenF1.
+- **Hermes Agents Bridge**: monitor jadwal, approval CLI, dan kartu **Agents Bento**.
+- **10 Mode Manettino**: Media, Telemetry, Timer, Radar, Drop, Clipboard, Command, Radio, Ignition, Weather.
+- **Horizon Rail**: garis rosso 2 px di kiri-kanan island yang berdenyut mengikuti posisi putar.
 
 ## Kebutuhan
 
@@ -53,8 +63,6 @@ Copot: `make uninstall` (setelan dconf dibiarkan).
 
 ## Setelan
 
-Belum ada jendela preferensi; semua lewat `gsettings`:
-
 ```bash
 S=org.gnome.shell.extensions.noir-island
 gsettings set $S weather-location "-6.2,106.8"     # aktifkan cuaca (met.no)
@@ -69,7 +77,7 @@ gsettings set $S ambient-clock true                # tanggal di slot ambient
 | `show-when-paused` | `true` | trek jeda dianggap isi |
 | `hold-normal-ms` | `15000` | masa tampil notifikasi normal |
 | `hold-high-ms` | `20000` | notifikasi urgensi tinggi |
-| `hold-critical-ms` | `45000` | notifikasi kritis (ada batas, agar tidak sandera) |
+| `hold-critical-ms` | `45000` | notifikasi kritis |
 | `hold-hover-extra-ms` | `30000` | bonus selama pointer di kartu |
 | `peek-ms` | `3000` | lamanya pengumuman peek |
 | `idle-hide-ms` | `6000` | tidur setelah dibiarkan; `0` = tidak pernah |
@@ -80,56 +88,39 @@ gsettings set $S ambient-clock true                # tanggal di slot ambient
 | `weather-location` | `''` | `"lat,lon"`; kosong = nol koneksi |
 | `command-repo-path` | `''` | repo untuk tombol GIT di kartu Command |
 
-## Cara pakai singkat
+## Cara Pakai Singkat
 
 | Aksi | Hasil |
 |---|---|
 | Klik pil | buka kartu |
 | Klik di luar kartu | tutup |
 | Scroll di island / rail / dock | ganti mode |
-| Scroll di cover | volume ±5 % |
+| Scroll di cover | volume ±5% |
 | Klik cover | naikkan aplikasi pemutar (`Raise`) |
 | Klik rel progres | seek; hover = preview waktu |
 | Arahkan pointer ke panel | bangunkan island dari tidur |
 
 Detail tiap mode: [`docs/MODES.md`](docs/MODES.md).
 
-## Yang perlu diketahui sebelum memakai
-
-Repo ini adalah hasil pemisahan dari
-[`ferrari-ubuntu`](https://github.com/ArkanFzi/ferrari-ubuntu) dan masih
-membawa beberapa utang teknis yang didokumentasikan, bukan disembunyikan:
-
-- **Banner shell diambil alih.** Selama extension aktif dan DND mati, island
-  menjadi wajah semua notifikasi; banner bawaan tidak muncul. Ini disengaja,
-  tetapi belum ada sakelar opt-out (roadmap fase 0).
-- **Sebagian telemetri dekoratif.** CPU/RAM/network asli; suhu "4 ban" adalah
-  satu sensor dengan offset, ERS = `100 − CPU%`, dan G-Force diturunkan dari
-  gerakan pointer. Equalizer/rev-light adalah animasi posisi putar, bukan
-  analisis audio.
-- **Mode Drop belum berfungsi.** Kartunya ada, drag-and-drop-nya belum.
-- **GNOME 46 saja.** `metadata.json` sengaja tidak mengklaim 47/48 sebelum
-  API internal yang dipakai (`bannerBlocked`, `dateMenu.container`) diaudit.
-
-Daftar lengkap temuan beserta tingkat risikonya:
-[`docs/ARCHITECTURE.md` §14](docs/ARCHITECTURE.md#14-temuan-analisis).
-
-## Pengembangan
+## Pengembangan & Pengujian
 
 ```bash
-make check      # sintaks, schema, metadata, path, shellcheck, kelas CSS
-make dev        # build baru + reload tanpa logout
-make pack       # dist/noir-island@arkan.zip
+make check                                  # sintaks, schema, metadata, path, shellcheck, kelas CSS
+make dev                                    # build baru + reload tanpa logout
+make pack                                   # dist/noir-island@arkan.zip
+node tests/test_notif_autohide.js           # uji logika auto-hide notifikasi
+node tests/test_kinetic_primitives.js       # uji lifecycle Kinetic2DManager
 ```
 
-Arsitektur, peta state, dan rencana modularisasi ada di
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); alur kerja di
-[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md); rencana ke depan di
-[`docs/ROADMAP.md`](docs/ROADMAP.md).
+- Arsitektur: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- Pengembangan: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)
+- Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md)
+
+## Companion Repositories
+
+- [`ArkanFzi/ferrari-ubuntu`](https://github.com/ArkanFzi/ferrari-ubuntu) — Ubuntu 24.04 / GNOME 46 base theme, extensions, GDM/Plymouth, dan installer.
+- [`ArkanFzi/noir-vitrine`](https://github.com/ArkanFzi/noir-vitrine) — Room 1–3 desktop 3D showcase (Garage 44, Audiophile Lounge, Lab Rust/OCI).
 
 ## Lisensi
 
-Kode dan aset di repo ini MIT — lihat [`LICENSE`](LICENSE). Font Inter dan
-Titillium Web yang dipakai stylesheet berlisensi SIL OFL dan **tidak**
-didistribusikan di sini. Ferrari, Scuderia, dan Rosso Corsa adalah merek dagang
-pihak lain; proyek ini tidak berafiliasi. Rincian di [`NOTICE`](NOTICE).
+Kode dan aset di repo ini MIT — lihat [`LICENSE`](LICENSE). Font Inter dan Titillium Web berlisensi SIL OFL dan tidak didistribusikan di sini. Ferrari, Scuderia, dan Rosso Corsa adalah merek dagang pihak lain; proyek ini tidak berafiliasi. Rincian di [`NOTICE`](NOTICE).

@@ -5,11 +5,21 @@ Dokumen ini adalah hasil analisis kode yang sekarang berjalan di laptop
 `ferrari-ubuntu` (`extensions/noir-island@arkan`, commit `0df574a`). Semua angka
 di sini diambil dari kode, bukan dari ingatan.
 
-- `island.js` — 4.734 baris, 180 KB (inti)
-- `extension.js` — 66 baris (stub pemuat)
-- `stylesheet.css` — 948 baris
+- `island.js` — 8.196 baris (inti UI, state machine, integrasi mode & tenant)
+- `extension.js` — 66 baris (stub pemuat dinamis via `CURRENT`)
+- `stylesheet.css` — 1.828 baris (Apple HIG borderless dark glass + theme tokens)
 - `schemas/…gschema.xml` — 14 kunci
+- `tests/` — unit test Node (`test_notif_autohide.js`, `test_kinetic_primitives.js`) & harness GJS (`verify_presets_and_layout.js`)
 - 10 mode kartu, 3 tingkat ukuran, 2 sumber interupsi
+
+## Pembaruan Arsitektur Terbaru
+
+- **Apple HIG Visual Contract**: permukaan *borderless dark glass*, tipografi Title Case, dot indikator dipisahkan dari kotak jam untuk mencegah overlap.
+- **Kinetic 2D & Micro3D**: `Kinetic2DManager` (4 primitif animasi 2D) dan `Micro3DManager` (Wave 1 hero & Wave 2 utility preset 3D dengan sinkronisasi tab **`zero-idle-gpu`** serta Apple 3D lighting rig di `Stage`).
+- **Dual-Zone Shelf (Drop Zone)**: staging shelf drag-and-drop dengan droplet agentic (WebP, VectorDB, Summary).
+- **Camera Mirror & Teleprompter**: mode teleprompter di notch dan pratinjau kamera squircle cepat.
+- **Pit-Wall Dual Mode & Hermes Bridge**: integrasi Control Tower + OpenF1 serta monitor jadwal/approval Hermes Agents Bento.
+- **Stabilitas MPRIS & Auto-Hide**: penanganan sinyal `Seeked`, reset posisi saat ganti trek, timeout guard `posQuery`, dan gating indikator privasi mikrofon terhadap state *awake*.
 
 ## 1. Ringkasan satu paragraf
 

@@ -111,6 +111,16 @@ gnome-extensions install dist/noir-island@arkan.zip
 Untuk extensions.gnome.org, unggah zip yang sama. Situs mengompilasi schema
 sendiri; `*.compiled` sengaja tidak ikut.
 
+## Pengujian Otomatis
+
+```bash
+node tests/test_notif_autohide.js        # validasi auto-hide & gating privasi mikrofon
+node tests/test_kinetic_primitives.js    # validasi lifecycle Kinetic2DManager
+glib-compile-schemas --strict --dry-run schemas
+```
+
+*(Catatan: `tests/verify_presets_and_layout.js` mengimpor `gi://` sehingga perlu dijalankan dengan `gjs`, bukan `node`.)*
+
 ## CI
 
 `.github/workflows/ci.yml` menjalankan `scripts/check.sh` di Ubuntu 24.04:
