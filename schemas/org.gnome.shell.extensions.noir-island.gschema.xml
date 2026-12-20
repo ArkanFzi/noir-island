@@ -20,7 +20,7 @@
 
     <key name="hold-normal-ms" type="i">
       <range min="1000" max="120000"/>
-      <default>15000</default>
+      <default>5000</default>
       <summary>Masa tampil notifikasi urgensi normal</summary>
       <description>Lamanya kartu notifikasi urgensi rendah/normal boleh tampil
         sebelum kembali ke state sebelumnya.</description>
@@ -28,14 +28,14 @@
 
     <key name="hold-high-ms" type="i">
       <range min="1000" max="300000"/>
-      <default>20000</default>
+      <default>7000</default>
       <summary>Masa tampil notifikasi urgensi tinggi</summary>
       <description>Lamanya kartu notifikasi urgensi tinggi boleh tampil.</description>
     </key>
 
     <key name="hold-critical-ms" type="i">
       <range min="1000" max="600000"/>
-      <default>45000</default>
+      <default>12000</default>
       <summary>Masa tampil notifikasi urgensi kritis</summary>
       <description>Batas nyata untuk notifikasi yang menurut freedesktop tidak
         kedaluwarsa, supaya island tidak jadi sandera satu kartu.</description>
@@ -43,7 +43,7 @@
 
     <key name="hold-hover-extra-ms" type="i">
       <range min="0" max="300000"/>
-      <default>30000</default>
+      <default>6000</default>
       <summary>Bonus masa tampil selama pointer di atas kartu</summary>
       <description>Tambahan waktu di atas hold saat pointer berdiri di atas
         island; kartu dianggap masih dibaca. Nol = pointer tidak menahan apa pun.</description>

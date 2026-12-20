@@ -348,6 +348,7 @@ export class Island {
     this._pending = [];
     this._log = [];
     this._showing = null;
+    this._wokenOnlyByNotif = false;
     this._watched = new Map();
     this._hooked = new Map();
     this._pairs = [];
@@ -588,8 +589,7 @@ export class Island {
     this._startTray();
     this._startMpris();
     this._startMic();
-    // Volume OSD bypass: volume is handled exclusively by native GNOME Shell OSD
-    this._startBrightness();
+    // Volume & Brightness OSD bypass: handled exclusively by native GNOME Shell OSD
     this._startDnd();
     this._startAgenda();
     this._startWeather();
@@ -704,6 +704,7 @@ export class Island {
     this._pending = [];
     this._log = [];
     this._showing = null;
+    this._wokenOnlyByNotif = false;
 
     for (const e of this._players.values())
       e.proxy.run_dispose();
@@ -4910,158 +4911,18 @@ export class Island {
   }
 
   _startBrightness() {
-    try {
-      this._powerProxy = Gio.DBusProxy.new_sync(
-        Gio.DBus.session,
-        Gio.DBusProxyFlags.NONE,
-        null,
-        'org.gnome.SettingsDaemon.Power',
-        '/org/gnome/SettingsDaemon/Power',
-        'org.gnome.SettingsDaemon.Power.Screen',
-        null
-      );
-      const val = this._powerProxy.get_cached_property('Brightness');
-      this._lastBrightness = val ? val.unpack() : -1;
-
-      this._powerProxyId = this._powerProxy.connect('g-properties-changed', (proxy, changed) => {
-        const b = changed.lookup_value('Brightness', null);
-        if (b) {
-          const newB = b.unpack();
-          this._onBrightnessChanged(newB);
-        }
-      });
-    } catch (e) {
-      this._powerProxy = null;
-      log(`noir-island: brightness proxy mati: ${e.message}`);
-    }
+    // Brightness OSD bypass: Brightness changes are left to GNOME Shell's native default OSD
+    return;
   }
 
-  _onBrightnessChanged(newB) {
-    if (this._dead || typeof newB !== 'number')
-      return;
-    if (newB === this._lastBrightness)
-      return;
-    this._lastBrightness = newB;
-
-    if (this._brightDebounceId) {
-      GLib.source_remove(this._brightDebounceId);
-      this._brightDebounceId = 0;
-    }
-    this._brightDebounceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
-      this._brightDebounceId = 0;
-      if (this._dead)
-        return GLib.SOURCE_REMOVE;
-      const pct = Math.min(100, Math.max(0, Math.round(newB)));
-      const icon = 'display-brightness-symbolic';
-      this._showHud('brightness', pct, icon, 100);
-      return GLib.SOURCE_REMOVE;
-    });
+  _onBrightnessChanged() {
+    // Brightness OSD bypass: No dynamic island HUD takeover
+    return;
   }
 
-  _showHud(type, value, icon, max = 100) {
-    if (!this._island || this._dead || this._fullscreen)
-      return;
-
-    const normMax = max || 100;
-    const pct = Math.min(100, Math.max(0, Math.round((value / normMax) * 100)));
-    let iconName = icon;
-    if (!iconName) {
-      if (type === 'brightness') {
-        iconName = 'display-brightness-symbolic';
-      } else {
-        if (pct === 0)
-          iconName = 'audio-volume-muted-symbolic';
-        else if (pct < 33)
-          iconName = 'audio-volume-low-symbolic';
-        else if (pct < 67)
-          iconName = 'audio-volume-medium-symbolic';
-        else
-          iconName = 'audio-volume-high-symbolic';
-      }
-    }
-
-    if (this._hudIcon)
-      this._hudIcon.set_icon_name(iconName);
-    if (this._hudLabel)
-      this._hudLabel.set_text(`${pct}%`);
-
-    log(`noir-island: hud ${type} ${pct}% icon=${iconName}`);
-
-    const sliderW = 100;
-    const fillW = Math.max(0, Math.min(sliderW, Math.round((pct / 100) * sliderW)));
-    if (this._hudFill) {
-      if (fillW === 0) {
-        this._hudFill.visible = false;
-        this._hudFill.set_width(0);
-      } else {
-        this._hudFill.visible = true;
-        this._hudFill.ease({
-          width: fillW,
-          duration: 120,
-          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-        });
-      }
-    }
-
-    const wasStowed = this._stowed;
-    if (!this._hudActive) {
-      this._hudPrevStowed = wasStowed;
-      this._hudPrevLevel = this._lastLevel;
-      this._hudPrevContent = this._lastCardContent;
-      this._hudActive = true;
-    }
-
-    if (this._island)
-      this._island.add_style_class_name('noir-island--hud');
-
-    for (const row of [this._pillRow, this._mediaRow, this._notifRow, this._weatherRow, this._telemetryRow, this._timerRow, this._dropRow, this._clipRow, this._cmdRow, this._radioRow, this._radarRow, this._ignitionRow, this._progress]) {
-      if (row) row.visible = false;
-    }
-    if (this._hudRow) {
-      this._hudRow.visible = true;
-      this._hudRow.opacity = 255;
-    }
-
-    const mon = this._monitor();
-    if (mon) {
-      const w = HUD_W;
-      const h = HUD_H;
-      const [x, y] = this._anchor(w);
-
-      if (wasStowed) {
-        this._stowed = false;
-        this._stowAt = 0;
-        this._island.remove_all_transitions();
-        this._island.visible = true;
-        this._island.set_pivot_point(0.5, 0.0);
-        this._island.set_position(x, y);
-        this._island.set_size(w, 0);
-        this._island.opacity = 0;
-        this._island.scale_y = 0.5;
-        this._island.ease({
-          height: h,
-          opacity: 255,
-          scale_y: 1.0,
-          duration: 240,
-          mode: Clutter.AnimationMode.EASE_OUT_BACK,
-        });
-        this._syncHorizonRail(w, x, h);
-        this._setActive(true);
-        this._setClock(false);
-      } else {
-        this._animateTo('hud', 'hud');
-      }
-    }
-
-    if (this._hudTimerId) {
-      GLib.source_remove(this._hudTimerId);
-      this._hudTimerId = 0;
-    }
-    this._hudTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1800, () => {
-      this._hudTimerId = 0;
-      this._hideHud();
-      return GLib.SOURCE_REMOVE;
-    });
+  _showHud() {
+    // OSD bypass: Volume and brightness HUD takeover is disabled
+    return;
   }
 
   _hideHud() {
@@ -5779,7 +5640,8 @@ export class Island {
     if (!this._showing && this._pending.length > 0 && !this._dndOff())
       this._surface();
     if (this._showing && !this._dndOff()) {
-      const critical = this._showing.n.urgency >= Urgency.CRITICAL;
+      const critical = this._showing.n.urgency >= Urgency.CRITICAL ||
+        this._isPortalNotif(this._showing.src, this._showing.n);
       return !this._fullscreen || critical ? 'notif' : 'idle';
     }
     const ada = player && (player.status === 'Playing' ||
@@ -5798,7 +5660,8 @@ export class Island {
       this._wantState = null;
       return next;
     }
-    if (this._forced || this._stowed || this._state === 'idle' || next === 'notif') {
+    if (this._forced || this._stowed || this._state === 'idle' || next === 'notif' ||
+        (this._state === 'notif' && !this._showing && !this._showingActivity)) {
       this._forced = false;
       this._wantState = next;
       this._wantAt = now;
@@ -5925,9 +5788,10 @@ export class Island {
     // Isi dihitung dulu, baru level: _peekUntil yang dipasang di sini adalah
     // yang membuat level berikutnya jadi 'peek'.
     const isi = this._signature(player, content);
+    const returningFromNotif = prevCardContent === 'notif' && content !== 'notif';
     if (isi !== this._isi) {
       this._isi = isi;
-      if (content !== 'idle') {
+      if (content !== 'idle' && !returningFromNotif) {
         this._peekUntil = monoMs() + this._opt.peekMs;
         // Isi baru = ada yang diumumkan, jadi jam idle mulai dari sekarang.
         // Tanpa ini island yang sudah terlanjur tidur tidak pernah bangun lagi
@@ -6250,11 +6114,15 @@ export class Island {
 
     const {src, n} = this._showing;
     const critical = n.urgency >= Urgency.CRITICAL;
+    const portal = this._isPortalNotif(src, n);
     if (critical) {
       this._nKicker.set_text('📻 Team Radio: Race Engineer');
       this._nKicker.add_style_class_name('noir-island-kicker--hot');
       if (this._shownNotif !== n)
         this._playSfx('radio');
+    } else if (portal) {
+      this._nKicker.set_text('Wi-Fi Login Required');
+      this._nKicker.add_style_class_name('noir-island-kicker--hot');
     } else {
       this._nKicker.set_text(String(src.title || 'Notifikasi'));
       this._nKicker.remove_style_class_name('noir-island-kicker--hot');
@@ -8038,6 +7906,14 @@ export class Island {
       this._pending.pop();
   }
 
+  _isPortalNotif(src, n) {
+    const title = String(n?.title ?? '');
+    const body = String(n?.body ?? '');
+    const app = String(src?.title ?? '');
+    return /(sign\s*into\s*wi.?fi|log\s*in.*(wi.?fi|network)|captive\s*portal|portal\s*login|masuk\s*ke\s*jaringan)/i.test(title) ||
+      (app === 'System' && /wi.?fi|network/i.test(`${title} ${body}`));
+  }
+
   _onNotify(src, n) {
     this._hook(n);
     if (this._showing?.n === n || this._pending.some(x => x.n === n))
@@ -8050,7 +7926,13 @@ export class Island {
       return;
 
     // Island yang sedang tidur dibangunkan oleh notifikasi baru, sama seperti
-    // pointer yang datang dekat panel.
+    // pointer yang datang dekat panel. Catat bila bangun semata-mata demi notif
+    // agar begitu hold habis tanpa hover, island langsung auto-hide (_stow).
+    const wasDormant = this._stowed || (!this._hoverOn && !this._awake());
+    if (!this._showing && wasDormant)
+      this._wokenOnlyByNotif = true;
+    else if (!wasDormant)
+      this._wokenOnlyByNotif = false;
     this._wake();
     this._fxCelebrate();
     this._enqueue({src, n, rec});
@@ -8058,7 +7940,8 @@ export class Island {
     // Yang lebih urgent menyingkirkan yang sedang tampil; yang lama masuk
     // kembali lewat sisip yang sama, jadi ia tidak hilang dan tidak ikut
     // mendorong antrean.
-    if (this._showing && n.urgency > this._showing.n.urgency) {
+    if (this._showing && (n.urgency > this._showing.n.urgency ||
+        (this._isPortalNotif(src, n) && !this._isPortalNotif(this._showing.src, this._showing.n)))) {
       const lama = this._showing;
       this._showing = null;
       this._enqueue({src: lama.src, n: lama.n, rec: lama.rec});
@@ -8091,13 +7974,16 @@ export class Island {
     // Critical tidak kedaluwarsa menurut freedesktop, tapi tanpa batas island
     // jadi sandera satu kartu: media dan notif berikutnya tidak pernah tampil
     // lagi dan tidak ada satu pun log baru. Batas panjang tapi nyata.
-    const hold = urgency >= Urgency.CRITICAL ? this._opt.holdCritical
-      : urgency >= Urgency.HIGH ? this._opt.holdHigh : this._opt.holdNormal;
+    const portal = this._isPortalNotif(item.src, item.n);
+    const hold = portal ? Math.max(this._opt.holdCritical, 30000)
+      : urgency >= Urgency.CRITICAL ? this._opt.holdCritical
+        : urgency >= Urgency.HIGH ? this._opt.holdHigh : this._opt.holdNormal;
     const sekarang = monoMs();
     this._showing = {
       src: item.src,
       n: item.n,
       rec: item.rec,
+      shownAt: sekarang,
       until: sekarang + hold,
       // Atap untuk perpanjangan saat pointer di atas kartu. Tanpa atap, pointer
       // yang ditinggal duduk di atas island mengunci satu kartu selamanya.
@@ -8115,9 +8001,18 @@ export class Island {
     if (!showing)
       return;
     this._showing = null;
+    this._forced = true;
     showing.n.destroy();
     this._surface();
+    if (!this._showing && this._wokenOnlyByNotif && !this._hoverOn && !this._pointerOverIsland()) {
+      this._wakeUntil = 0;
+      this._peekUntil = 0;
+      this._wokenOnlyByNotif = false;
+      this._cardOpen = false;
+    }
     this._render();
+    if (!this._showing && !this._hasContent(this._pick()))
+      this._stow();
   }
 
   _onLiveActivityChanged(activity) {
@@ -8230,13 +8125,23 @@ export class Island {
     // user membaca sebelum kartunya hilang — dan banner messageTray sudah kita
     // blokir, jadi tidak ada wajah kedua yang menampung sisanya.
     if (this._showing) {
-      if (this._pointerOverIsland())
+      if (this._pointerOverIsland() && (monoMs() - this._showing.shownAt >= 800))
         this._showing.until = Math.min(this._showing.until + TICK_MS,
           this._showing.ceiling);
       if (monoMs() >= this._showing.until) {
+        const wasNotifOnly = this._wokenOnlyByNotif;
         this._showing = null;
+        this._forced = true;
         this._surface();
+        if (!this._showing && wasNotifOnly && !this._hoverOn && !this._pointerOverIsland()) {
+          this._wakeUntil = 0;
+          this._peekUntil = 0;
+          this._wokenOnlyByNotif = false;
+          this._cardOpen = false;
+        }
         this._render();
+        if (!this._showing && !this._hasContent(this._pick()))
+          this._stow();
       }
     } else if (this._state === 'media' || (this._cardOpen && this._cardMode === 'media')) {
       const player = this._pick();
