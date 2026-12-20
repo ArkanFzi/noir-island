@@ -7,15 +7,22 @@
 
 Dynamic Island untuk **GNOME Shell 46 (Ubuntu 24.04 / Wayland)** — pil *now-playing*, kartu notifikasi, estetika **Apple HIG borderless dark glass**, animasi **Kinetic 2D & Micro3D**, dan 10 mode interaktif di tengah atas layar. Berdiri sendiri tanpa ketergantungan pada tema, dock, atau extension lain.
 
-## Tampilan
+## Tampilan Terbaru (Apple HIG Dark Glass)
 
-| Media Card & Lirik Tersinkron | Telemetry & 4-Tire Heatmap |
-|---|---|
-| ![Dynamic Island media card dengan lirik tersinkron dan rev-light](docs/gambar/island-media.png) | ![Dynamic Island telemetry dengan 4-tire heatmap, G-Force, dan Manettino](docs/gambar/island-telemetry.png) |
+### Collapsed Pill (Now-Playing)
+![Noir Island collapsed pill live](docs/gambar/island-pill.png)
 
-| Telemetry 3D | Intro F1 | Transisi Wipe |
-|---|---|---|
-| ![Telemetry 3D](docs/gambar/island-telemetry-3d.png) | ![Intro F1](docs/gambar/island-intro-f1.png) | ![Transisi Wipe](docs/gambar/island-transisi-wipe.png) |
+### Media Card (Synced Lyrics & Dock)
+![Noir Island media card live dengan lirik tersinkron dan Spotify pill](docs/gambar/island-media.png)
+
+<details>
+<summary>Arsip Screenshot Versi Sebelumnya</summary>
+
+| Telemetry & 4-Tire Heatmap | Telemetry 3D | Intro F1 | Transisi Wipe |
+|---|---|---|---|
+| ![Telemetry legacy](docs/gambar/island-telemetry.png) | ![Telemetry 3D legacy](docs/gambar/island-telemetry-3d.png) | ![Intro F1 legacy](docs/gambar/island-intro-f1.png) | ![Transisi Wipe legacy](docs/gambar/island-transisi-wipe.png) |
+
+</details>
 
 ## Fitur Utama
 
