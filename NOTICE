@@ -1,34 +1,40 @@
-Kredit dan aset pihak ketiga
-============================
+Third-Party Credits & Notices
+=============================
 
-Kode, stylesheet, dan berkas suara di repo ini karya sendiri (MIT). Yang tidak
-didistribusikan tetapi dipakai:
+All original code, stylesheets, scripts, documentation, and generated audio
+assets in this repository are licensed under the MIT License (see `LICENSE`).
 
-1. Font Inter — https://rsms.me/inter/ — SIL Open Font License 1.1.
-   Dipakai lewat `font-family: Inter` di stylesheet. Tidak dibundel; kalau tidak
-   terpasang, GNOME Shell memakai font default.
+Fonts (referenced by CSS, not bundled)
+--------------------------------------
+1. Inter — https://rsms.me/inter/ — SIL Open Font License 1.1.
+   Used via `font-family: Inter`. Falls back to the system default if absent.
 
-2. Font Titillium Web — https://fonts.google.com/specimen/Titillium+Web —
-   SIL Open Font License 1.1. Dipakai untuk angka (pill, jam, telemetri).
+2. Titillium Web — https://fonts.google.com/specimen/Titillium+Web —
+   SIL Open Font License 1.1. Used for numeric readouts (pill, clock, telemetry).
 
-3. Font Hack — SIL OFL. Hanya relevan kalau dipasang di sistem; stylesheet ini
-   tidak mewajibkannya.
+3. Hack — SIL Open Font License 1.1. Optional monospace font if installed.
 
-Layanan data:
+External Data Services (read-only, no API key required)
+-------------------------------------------------------
+4. Lyrics — https://lrclib.net — `GET /api/get` with User-Agent
+   `noir-island/1.0`. Lyrics are cached in memory per session only and are
+   never written to disk.
 
-4. Lirik — https://lrclib.net — permintaan `GET /api/get` dengan User-Agent
-   `noir-island/1.0`. Tidak ada lirik yang disimpan ke disk; cache hanya di
-   memori selama sesi.
+5. Weather — MET Norway (met.no) via libgweather 4 (`GWeather.Provider.MET_NO`).
+   Only queried when `weather-location` is explicitly configured; empty string
+   means zero outbound weather connections. Subject to MET Norway terms.
 
-5. Cuaca — MET Norway (met.no) lewat libgweather 4 (`GWeather.Provider.MET_NO`).
-   Data met.no tunduk pada ketentuan MET Norway. Tidak ada API key.
+Generated Audio Assets
+----------------------
+6. `sounds/radio-lights.oga` and `sounds/radio-box.oga` were synthesized with
+   `ffmpeg` (original generator script: `assets/sounds/gen-radio.py` in
+   `ArkanFzi/ferrari-ubuntu`). Licensed under MIT along with this repository.
 
-6. Berkas suara — `sounds/radio-lights.oga` dan `sounds/radio-box.oga` dibuat
-   sendiri dengan `ffmpeg` (generator: `assets/sounds/gen-radio.py` di repo
-   ferrari-ubuntu). MIT, sama dengan repo ini.
-
-Merek dagang:
-
-7. Ferrari, Scuderia Ferrari, Rosso Corsa, Pirelli, DRS, ERS, Manettino, dan
-   istilah F1 lain adalah merek dagang pihak lain. Proyek ini adalah karya
-   antarmuka yang terinspirasi; tidak ada afiliasi, sponsor, atau dukungan.
+Trademark Disclaimer
+--------------------
+7. All third-party product names, racing series names, team names, tire brands,
+   and automotive terms referenced inside source presets or historical docs
+   (including Ferrari, Scuderia Ferrari, Rosso Corsa, Pirelli, DRS, ERS,
+   Manettino, and Formula 1 / F1) are trademarks of their respective owners.
+   Noir Island is an independent, fan-inspired open-source desktop extension
+   with no affiliation, sponsorship, or endorsement from any third party.

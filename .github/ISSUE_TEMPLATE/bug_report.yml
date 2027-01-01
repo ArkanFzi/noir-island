@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a crash, visual glitch, or unexpected behavior in Noir Island
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Briefly describe the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Enable Noir Island on GNOME Shell 46
+        2. Play media / trigger notification / switch mode ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "Ubuntu 24.04, GNOME Shell 46.x, Wayland"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional)
+      description: Output of `journalctl --user -b /usr/bin/gnome-shell | grep noir-island | tail -n 50`
+      render: shell
+  - type: textarea
+    id: visuals
+    attributes:
+      label: Screenshots or recording (optional)
+      description: Drag and drop screenshots or a short screen recording if visual.

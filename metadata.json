@@ -1,7 +1,7 @@
 {
   "uuid": "noir-island@arkan",
   "name": "Noir Island",
-  "description": "Dynamic island di tengah atas panel: pil now-playing MPRIS dengan lirik tersinkron, kartu notifikasi yang menggantikan banner shell, telemetri CPU/RAM/network dengan 4-tire heatmap, lap timer, workspace radar, clipboard stack, drop shelf, command bar, team radio, dan ignition switch. Prioritas NOTIF > MEDIA > AMBIENT > IDLE; island tidur saat dibiarkan, tidak naik saat fullscreen atau jangan-ganggu. Semua perilaku diatur lewat gsettings.",
+  "description": "Motorsport-inspired dynamic island for the top panel: borderless dark-glass MPRIS now-playing pill with synced lyrics, interactive notification cards replacing shell banners, pit-wall CPU/RAM/network telemetry with a 4-zone thermal heatmap, lap timer, workspace radar, clipboard stack, drop shelf, command bar, radio cues, and ignition switch. Priority-driven (NOTIF > MEDIA > AMBIENT > IDLE), sleeps when idle, stays hidden in fullscreen or Do Not Disturb, and is fully configurable via gsettings.",
   "url": "https://github.com/ArkanFzi/noir-island",
   "settings-schema": "org.gnome.shell.extensions.noir-island",
   "shell-version": [

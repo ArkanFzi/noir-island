@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Lisensi ini berlaku untuk kode dan aset buatan sendiri: extension noir-*,
-wallpaper hasil render, berkas suara radio, skrip, dan dokumentasi.
-Aset pihak ketiga yang ikut didistribusikan (CSS turunan Yaru di
-assets/gdm/gnome-shell-theme.gresource dan theme/overrides/gnome-shell/gnome-shell.css)
-tetap tunduk pada lisensinya sendiri — lihat NOTICE.
